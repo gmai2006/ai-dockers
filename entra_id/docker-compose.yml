@@ -1,0 +1,64 @@
+services:
+  entra-local:
+    image: ghcr.io/cmaneu/entra-local:latest
+    container_name: entra-local
+    ports:
+      - "8443:8443"
+    volumes:
+      - entra-data:/app/data
+    environment:
+      - TENANT_ID=11111111-1111-1111-1111-111111111111
+    healthcheck:
+      test: ["CMD-SHELL", "curl -k -f https://localhost:8443/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  entra-seed:
+    image: curlimages/curl:latest
+    depends_on:
+      entra-local:
+        condition: service_healthy
+    volumes:
+      - ./seed.sh:/seed.sh:ro
+    entrypoint: ["/bin/sh", "/seed.sh"]
+    restart: "no"
+
+  backend:
+    build: ./backend
+    depends_on:
+      entra-seed:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    volumes:
+      - entra-data:/certs:ro
+    environment:
+      - ENTRA_TENANT_ID=11111111-1111-1111-1111-111111111111
+      - ENTRA_API_CLIENT_ID=55555555-5555-5555-5555-555555555555
+      - ENTRA_ISSUER_URI=https://localhost:8443/11111111-1111-1111-1111-111111111111/v2.0
+      - ENTRA_JWK_SET_URI=https://entra-local:8443/11111111-1111-1111-1111-111111111111/discovery/v2.0/keys
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        keytool -importcert -noprompt -trustcacerts -alias entra-local \
+          -file /certs/cert.pem \
+          -keystore "$JAVA_HOME/lib/security/cacerts" \
+          -storepass changeit || true
+        exec java -jar /app/app.jar
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_ENTRA_TENANT_ID=11111111-1111-1111-1111-111111111111
+      - VITE_ENTRA_CLIENT_ID=44444444-4444-4444-4444-444444444444
+      - VITE_API_SCOPE=api://55555555-5555-5555-5555-555555555555/access_as_user
+      - VITE_API_URL=http://localhost:8080
+
+volumes:
+  entra-data:

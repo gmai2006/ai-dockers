@@ -1,0 +1,40 @@
+# Shared e-mail and SMS sinks for every local app (loveland_cms, resident, ...). Nothing leaves this machine.
+#   Mailpit      SMTP localhost:${MAILPIT_SMTP_PORT:-1026}   UI http://localhost:${MAILPIT_UI_PORT:-8026}
+#   Buggregator  UI + fake Twilio gateway http://localhost:${BUGGREGATOR_PORT:-8027}  (POST /sms/twilio)
+# Containers on the "loveland-shared" network reach them as mailpit:1025 and buggregator:8000.
+# Start/stop with ./start_dockers.sh and ./stop_dockers.sh. Images are pinned by digest.
+name: communication_dockers
+
+services:
+  mailpit:
+    image: axllent/mailpit@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68   # axllent/mailpit:v1.27
+    container_name: communication-mailpit
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1026}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8026}:8025"
+    networks: [shared-net]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      start_period: 5s
+      retries: 10
+    restart: unless-stopped
+
+  buggregator:
+    image: ghcr.io/buggregator/server@sha256:5b5bf5a7d57a004eed63dc55629414b352604ac3b9bb86ec02e81f9afd4ce6ff   # ghcr.io/buggregator/server:latest
+    container_name: communication-buggregator
+    ports:
+      - "127.0.0.1:${BUGGREGATOR_PORT:-8027}:8000"
+    networks: [shared-net]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8000/api/version || exit 1"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 10
+    restart: unless-stopped
+
+networks:
+  shared-net:
+    name: loveland-shared

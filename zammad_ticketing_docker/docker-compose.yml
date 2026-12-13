@@ -1,0 +1,186 @@
+# Local Zammad help desk for the construction management app (todo A3.4).
+#
+# Based on the official zammad-docker-compose (same services, images and health checks),
+# trimmed for local development: no backup service, ports on 127.0.0.1 only, our seed baked
+# into the image (Dockerfile), and a webhook receiver for the tests (profile "test").
+#
+#   ./start_docker.sh      build, start, wait, seed, configure (infra/helpdesk/zammad_configure.py)
+#   ./tests/run_tests.sh   verify (the same API calls the app makes, plus the webhook)
+#   ./stop_docker.sh       stop (--purge also removes the data volumes)
+#
+# Web UI and API: http://localhost:${ZAMMAD_HOST_PORT:-8090}
+
+name: ${COMPOSE_PROJECT_NAME:-cmp-zammad}
+
+x-zammad-service: &zammad-service
+  # Built once by zammad-init (below); the other Zammad services run the same local image.
+  image: cmp-zammad-local:${ZAMMAD_VERSION:-7.3.1-0033}
+  pull_policy: never
+  init: true
+  restart: unless-stopped
+  environment: &zammad-environment
+    MEMCACHE_SERVERS: zammad-memcached:11211
+    POSTGRESQL_DB: zammad_production
+    POSTGRESQL_HOST: zammad-postgresql
+    POSTGRESQL_USER: ${POSTGRES_USER:-zammad}
+    POSTGRESQL_PASS: ${POSTGRES_PASS:-zammad}
+    POSTGRESQL_PORT: 5432
+    POSTGRESQL_OPTIONS: "?pool=50"
+    POSTGRESQL_DB_CREATE: "false"
+    REDIS_URL: redis://zammad-redis:6379
+    ELASTICSEARCH_ENABLED: "true"
+    ELASTICSEARCH_HOST: zammad-elasticsearch
+    ELASTICSEARCH_PORT: 9200
+    ELASTICSEARCH_SCHEMA: http
+    NGINX_SERVER_SCHEME: http
+    ZAMMAD_HTTP_TYPE: http
+    ZAMMAD_FQDN: localhost:${ZAMMAD_HOST_PORT:-8090}
+    TZ: ${TZ:-America/Los_Angeles}
+  volumes:
+    - zammad-storage:/opt/zammad/storage
+  # The webhook to an app run on the host (./gradlew bootRun) goes to host.docker.internal.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    zammad-memcached:
+      condition: service_healthy
+    zammad-postgresql:
+      condition: service_healthy
+    zammad-redis:
+      condition: service_healthy
+
+services:
+  zammad-elasticsearch:
+    image: elasticsearch:${ELASTICSEARCH_VERSION:-9.5.7}
+    restart: unless-stopped
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: ${ELASTICSEARCH_JAVA_OPTS:--Xms1g -Xmx1g}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 12
+
+  zammad-init:
+    <<: *zammad-service
+    build:
+      context: .
+      args:
+        ZAMMAD_VERSION: ${ZAMMAD_VERSION:-7.3.1-0033}
+    pull_policy: missing
+    command: ["zammad-init"]
+    restart: on-failure
+    user: 0:0
+    depends_on:
+      zammad-memcached:
+        condition: service_healthy
+      zammad-postgresql:
+        condition: service_healthy
+      zammad-redis:
+        condition: service_healthy
+      zammad-elasticsearch:
+        condition: service_healthy
+
+  zammad-memcached:
+    command: memcached -m 256M
+    image: memcached:${MEMCACHE_VERSION:-1.6.46-alpine}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "11211"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+
+  zammad-nginx:
+    <<: *zammad-service
+    command: ["zammad-nginx"]
+    init: false
+    ports:
+      - "127.0.0.1:${ZAMMAD_HOST_PORT:-8090}:8080"
+    depends_on:
+      zammad-railsserver:
+        condition: service_healthy
+
+  zammad-postgresql:
+    image: postgres:${POSTGRES_VERSION:-17.12-alpine}
+    command: postgres -c max_connections=200
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASS:-zammad-superuser}
+      ZAMMAD_DB: zammad_production
+      ZAMMAD_DB_USER: ${POSTGRES_USER:-zammad}
+      ZAMMAD_DB_PASS: ${POSTGRES_PASS:-zammad}
+    volumes:
+      - postgresql-data:/var/lib/postgresql/data
+      - ./seed/postgres-initdb.sh:/docker-entrypoint-initdb.d/10-create-zammad-role.sh:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${ZAMMAD_DB_PASS}" psql --no-password --quiet --output /dev/null
+          --variable ON_ERROR_STOP=1 --host 127.0.0.1 --username "$${ZAMMAD_DB_USER}"
+          --dbname "$${ZAMMAD_DB}" --command "SELECT 1"
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
+  zammad-railsserver:
+    <<: *zammad-service
+    command: ["zammad-railsserver"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:3000"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
+
+  zammad-redis:
+    image: redis:${REDIS_VERSION:-8.12.1-alpine}
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+
+  # Runs triggers and the webhook calls (delayed jobs), SLAs and escalations.
+  zammad-scheduler:
+    <<: *zammad-service
+    command: ["zammad-scheduler"]
+
+  zammad-websocket:
+    <<: *zammad-service
+    command: ["zammad-websocket"]
+
+  # Test only: records Zammad's webhook calls and checks their HMAC signatures.
+  webhook-receiver:
+    profiles: ["test"]
+    image: python:3.13-alpine
+    restart: unless-stopped
+    command: ["python", "-u", "/app/webhook_receiver.py"]
+    environment:
+      RECEIVER_PORT: 8000
+    env_file:
+      - path: ./secrets.env
+        required: false
+    volumes:
+      - ./tests/webhook_receiver.py:/app/webhook_receiver.py:ro
+    ports:
+      - "127.0.0.1:${RECEIVER_HOST_PORT:-8091}:8000"
+
+volumes:
+  elasticsearch-data:
+  postgresql-data:
+  redis-data:
+  zammad-storage:

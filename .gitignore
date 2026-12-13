@@ -1,0 +1,88 @@
+# Keep the repo small: no images, models, caches or other big binaries.
+# Zip files ARE committed (they are the deliverables).
+*.zip
+
+# ---- Model weights / model caches ----
+models/
+hf_cache/
+.cache/
+cache/
+huggingface/
+ollama/
+blobs/
+*.gguf
+*.ggml
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.pdparams
+*.pdiparams
+*.pdmodel
+*.pb
+*.tflite
+*.h5
+*.keras
+*.engine
+*.trt
+*.npy
+*.npz
+*.pkl
+
+# ---- Docker image exports ----
+*.tar
+*.tar.gz
+*.tgz
+*.img
+*.iso
+*.qcow2
+
+# ---- Images ----
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.webp
+*.heic
+*.ico
+*.svg
+*.psd
+
+# ---- Audio / video (narration output etc.) ----
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+*.mp4
+*.mkv
+*.mov
+*.webm
+*.avi
+
+# ---- Runtime data / databases / logs ----
+*.db
+*.sqlite
+*.sqlite3
+*.log
+data/
+volumes/
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ---- Node ----
+node_modules/
+dist/
+
+# ---- Secrets ----
+.env
+secrets.env

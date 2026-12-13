@@ -1,0 +1,65 @@
+# A local language model that writes test data for a database schema, with nothing leaving this machine.
+#
+#   ./start_docker.sh     # build, start, pull the model the first time (18.6 GB), wait until /health says ready
+#   ./stop_docker.sh      # stop (the model stays in ./models)
+#
+# testdata-ollama: Ollama serving the model on the NVIDIA GPU. The model files live in ./models on the host disk
+#   (a bind mount, not a docker volume), so they stay when the container is removed.
+# testdata-api: the FastAPI service in front of it (api.py): POST /generate, /chat, /schema/parse.
+# Only 127.0.0.1:8195 (the API) and 127.0.0.1:11437 (Ollama, for debugging) are published.
+name: testdata
+
+services:
+  testdata-ollama:
+    image: ollama/ollama:latest
+    container_name: testdata-ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"            # keep the model in memory between requests
+      OLLAMA_NUM_PARALLEL: "1"           # the API sends one request at a time
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_HOST: "0.0.0.0:11434"
+    volumes:
+      - ./models:/root/.ollama
+    ports:
+      - "127.0.0.1:11437:11434"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  testdata-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: testdata-api:latest
+    container_name: testdata-api
+    depends_on:
+      testdata-ollama: { condition: service_healthy }
+    environment:
+      OLLAMA_URL: http://testdata-ollama:11434
+      TESTDATA_MODEL: ${TESTDATA_MODEL:-qwen3:30b-a3b-instruct-2507-q4_K_M}
+      TESTDATA_TIMEOUT: ${TESTDATA_TIMEOUT:-900}        # seconds for one model call
+      TESTDATA_RETRIES: ${TESTDATA_RETRIES:-3}          # extra asks for the rows that failed the checks
+      TESTDATA_BATCH: ${TESTDATA_BATCH:-20}             # rows per model call
+      TESTDATA_NUM_CTX: ${TESTDATA_NUM_CTX:-8192}
+      TESTDATA_TEMPERATURE: ${TESTDATA_TEMPERATURE:-0.8}
+    ports:
+      - "127.0.0.1:8195:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/live', timeout=5).status == 200 else 1)\""]
+      interval: 15s
+      timeout: 8s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped

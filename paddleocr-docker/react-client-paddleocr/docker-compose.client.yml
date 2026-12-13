@@ -1,0 +1,16 @@
+services:
+  react-client:
+    build: ./react-client
+    image: paddleocr-react-client:latest
+    container_name: paddleocr-react-client
+    ports:
+      - "${CLIENT_PORT:-3001}:80"
+    networks:
+      - paddleocr-net
+    restart: unless-stopped
+
+networks:
+  paddleocr-net:
+    external: true
+    # Default network created by ../docker-compose.yml (project name = folder name "paddleocr-docker")
+    name: ${PADDLEOCR_NETWORK:-paddleocr-docker_default}

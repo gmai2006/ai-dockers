@@ -1,0 +1,17 @@
+# Overlay: join the app's Docker network, so that
+#   - the app container reaches Zammad at http://zammad-nginx:8080 (ZAMMAD_URL), and
+#   - Zammad reaches the app at http://construction-api:8080/api/v1/support/zammad/webhook.
+# start_docker.sh adds it when CMP_JOIN_APP_NETWORK=true. The app's stack must be up first.
+
+services:
+  zammad-nginx:
+    networks: [default, app]
+  zammad-railsserver:
+    networks: [default, app]
+  zammad-scheduler:
+    networks: [default, app]
+
+networks:
+  app:
+    name: ${CMP_APP_NETWORK:-construction_management_construction-net}
+    external: true

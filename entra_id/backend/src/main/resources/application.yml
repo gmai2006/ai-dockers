@@ -1,0 +1,15 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${ENTRA_ISSUER_URI}
+          jwk-set-uri: ${ENTRA_JWK_SET_URI}
+
+app:
+  entra:
+    allowed-audiences:
+      - ${ENTRA_API_CLIENT_ID}
+      - api://${ENTRA_API_CLIENT_ID}
+    group-mappings:
+      "22222222-2222-2222-2222-222222222222": "ENGINEERING"

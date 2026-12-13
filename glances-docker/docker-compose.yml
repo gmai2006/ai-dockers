@@ -1,0 +1,15 @@
+services:
+  glances:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: glances-monitor
+    restart: unless-stopped
+    pid: host
+    network_mode: host
+    privileged: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /etc/os-release:/etc/os-release:ro
+    environment:
+      - GLANCES_OPT=-w -p 61208

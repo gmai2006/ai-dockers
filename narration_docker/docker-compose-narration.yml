@@ -1,0 +1,57 @@
+# A local language model that writes the spoken walkthrough of a test case, on the CPU, with nothing leaving this machine.
+#
+#   ./start_docker.sh     # build, start, pull the model the first time (15 GB), wait until /health says ready
+#   ./stop_docker.sh      # stop (frees about 16 GB of memory; the model stays in ./models)
+#
+# narration-ollama: Ollama serving mistral-small3.2:24b (Q4, 15.2 GB). The model files live in narration_docker/models on the
+#   host disk (a bind mount, not a docker volume), so they stay when the container is removed.
+# narration-api: a small FastAPI service in front of it (POST /narrate, /review, /rewrite). The applications call it with the
+#   whole test case; each application's README_narration_generation.md says how.
+# Only 127.0.0.1:8190 (the API) and 127.0.0.1:11436 (Ollama, for debugging) are published.
+name: narration
+
+services:
+  narration-ollama:
+    image: ollama/ollama:latest
+    container_name: narration-ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"            # keep the model in memory: loading 15 GB takes a minute
+      OLLAMA_NUM_PARALLEL: "1"           # one script at a time: the CPU is the limit
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_HOST: "0.0.0.0:11434"
+    volumes:
+      - ./models:/root/.ollama           # the model on the local hard drive
+    ports:
+      - "127.0.0.1:11436:11434"
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  narration-api:
+    build: ./api
+    image: narration-api:latest
+    container_name: narration-api
+    depends_on:
+      narration-ollama: { condition: service_healthy }
+    environment:
+      OLLAMA_URL: http://narration-ollama:11434
+      NARRATION_MODEL: ${NARRATION_MODEL:-mistral-small3.2:24b}
+      NARRATION_TIMEOUT: ${NARRATION_TIMEOUT:-1200}      # seconds for one script on a CPU
+      NARRATION_RETRIES: ${NARRATION_RETRIES:-2}
+      TEST_CASES_DIR: /data/test-cases
+    volumes:
+      - ${TEST_CASES:-./cases}:/data/test-cases:ro   # only for POST /narrate {"case_id": ...}; empty unless TEST_CASES=<an app's test-cases/>
+    ports:
+      - "127.0.0.1:8190:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/live', timeout=5).status == 200 else 1)\""]
+      interval: 15s
+      timeout: 8s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped

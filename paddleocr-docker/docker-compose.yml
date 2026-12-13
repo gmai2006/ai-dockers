@@ -1,0 +1,22 @@
+services:
+  paddleocr:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PADDLE_PACKAGE: ${PADDLE_PACKAGE:-paddlepaddle}
+        PADDLE_INDEX: ${PADDLE_INDEX:-https://pypi.org/simple}
+    image: paddleocr-api:latest
+    container_name: paddleocr
+    restart: unless-stopped
+    ports:
+      - "${OCR_PORT:-11001}:8000"
+    environment:
+      - OCR_LANG=${OCR_LANG:-en}
+      - OCR_DEVICE=${OCR_DEVICE:-cpu}
+      - MAX_UPLOAD_MB=20
+    volumes:
+      - paddleocr_models:/app/models
+
+volumes:
+  paddleocr_models:

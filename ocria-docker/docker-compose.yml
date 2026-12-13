@@ -1,0 +1,21 @@
+services:
+  ocria-nano:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ocria-nano-api:latest
+    container_name: ocria-nano
+    ports:
+      - "11000:8000"
+    volumes:
+      - ./hf_cache:/app/hf_cache
+    environment:
+      - HF_HOME=/app/hf_cache
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
