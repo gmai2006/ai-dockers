@@ -1,4 +1,4 @@
-# Local Qwen3-Coder-30B-A3B-Instruct (llama.cpp server, OpenAI-compatible API).
+# Local Qwen3-Coder-Next (llama.cpp server, OpenAI-compatible API).
 #   CPU (default):  docker compose up -d --build
 #   GPU offload:    docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 # Settings come from .env (copy .env.example). Use ./start_docker.sh and ./stop_docker.sh.
@@ -14,37 +14,32 @@ services:
     image: qwen3-coder:${IMAGE_VARIANT:-cpu}
     container_name: qwen3-coder
     ports:
-      # Bound to localhost only: the API has no key unless LLAMA_API_KEY is set.
+      # Bound to localhost only: the API has no authentication.
       - "${QWEN_BIND:-127.0.0.1}:${QWEN_PORT:-8095}:8080"
     environment:
-      LLAMA_ARG_HF_REPO: ${MODEL_HF_REPO:-unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M}
-      LLAMA_ARG_ALIAS: ${MODEL_ALIAS:-qwen3-coder-30b}
-      LLAMA_ARG_CTX_SIZE: ${CTX_SIZE:-32768}
-      # Physical cores, not hyper-threads (i7-9750H: 6 cores / 12 threads).
-      LLAMA_ARG_THREADS: ${THREADS:-6}
+      LLAMA_ARG_MODEL: /models/${MODEL_FILE:-Qwen3-Coder-Next-Q4_K_M-00001-of-00004.gguf}
+      LLAMA_ARG_ALIAS: ${MODEL_ALIAS:-qwen3-coder-next}
+      LLAMA_ARG_CTX_SIZE: ${CTX_SIZE:-131072}
+      # Only the 10 fast Cortex-X925 cores: using all 20 (with the A725 cores) is ~2.7x slower.
+      LLAMA_ARG_THREADS: ${THREADS:-10}
       LLAMA_ARG_N_PARALLEL: ${PARALLEL:-1}
       LLAMA_ARG_N_GPU_LAYERS: ${GPU_LAYERS:-0}
-      # Optional: set to require "Authorization: Bearer <key>" on every request.
-      LLAMA_API_KEY: ${LLAMA_API_KEY:-}
-      # Hugging Face token (only needed for gated repos or to avoid rate limits).
-      HF_TOKEN: ${HF_TOKEN:-}
+      # Default sampling recommended for Qwen3-Coder-Next; requests can override them.
+      LLAMA_ARG_TEMP: ${TEMP:-0.6}
+      LLAMA_ARG_TOP_P: ${TOP_P:-0.95}
     volumes:
-      # Model files persist here (≈19 GB for Q4_K_M); deleting the volume forces a new download.
-      - qwen3_models:/models
-    # The weights are memory-mapped; leave head-room for the KV cache.
-    mem_limit: ${MEM_LIMIT:-28g}
+      # Local GGUF files (~48 GB for Q4_K_M), read-only.
+      - ${MODEL_DIR:-${HOME}/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M}:/models:ro
+    # The weights are memory-mapped (~48 GB); leave head-room for the KV cache.
+    mem_limit: ${MEM_LIMIT:-64g}
     restart: unless-stopped
     networks: [default, shared-net]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
       interval: 30s
       timeout: 10s
-      start_period: 60m
+      start_period: 15m
       retries: 5
-
-volumes:
-  qwen3_models:
-    name: qwen3_coder_models
 
 networks:
   default:

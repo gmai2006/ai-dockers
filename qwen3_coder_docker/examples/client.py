@@ -14,8 +14,7 @@ import os
 import urllib.request
 
 BASE_URL = os.environ.get("QWEN_URL", "http://localhost:8095/v1")
-MODEL = os.environ.get("QWEN_MODEL", "qwen3-coder-30b")
-API_KEY = os.environ.get("LLAMA_API_KEY", "")
+MODEL = os.environ.get("QWEN_MODEL", "qwen3-coder-next")
 
 SYSTEM = (
     "You convert MySQL 8 stored routines to PostgreSQL 18 PL/pgSQL. "
@@ -31,8 +30,6 @@ def chat(user: str, *, system: str = SYSTEM, max_tokens: int = 2048, timeout: fl
         "max_tokens": max_tokens,
     }
     headers = {"Content-Type": "application/json"}
-    if API_KEY:
-        headers["Authorization"] = f"Bearer {API_KEY}"
     req = urllib.request.Request(f"{BASE_URL}/chat/completions", json.dumps(body).encode(), headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.load(resp)

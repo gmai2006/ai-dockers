@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the local Qwen3-Coder-30B-A3B-Instruct server (llama.cpp, OpenAI-compatible API).
+# Start the local Qwen3-Coder-Next server (llama.cpp, OpenAI-compatible API).
 #   ./start_docker.sh            CPU (default)
 #   ./start_docker.sh --gpu      NVIDIA GPU offload (needs the NVIDIA Container Toolkit)
 #   ./start_docker.sh --no-wait  return immediately instead of waiting for the model to load
@@ -21,6 +21,9 @@ done
 
 [[ -f .env ]] || { cp .env.example .env; echo "Created .env from .env.example"; }
 set -a; source .env; set +a
+MODEL_DIR="${MODEL_DIR:-$HOME/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M}"
+MODEL_FILE="${MODEL_FILE:-Qwen3-Coder-Next-Q4_K_M-00001-of-00004.gguf}"
+[[ -f "$MODEL_DIR/$MODEL_FILE" ]] || { echo "ERROR: model not found: $MODEL_DIR/$MODEL_FILE" >&2; exit 1; }
 PORT="${QWEN_PORT:-8095}"
 
 COMPOSE=(docker compose -f docker-compose.yml)
@@ -35,17 +38,15 @@ fi
 echo "Building and starting qwen3-coder ($([[ $GPU -eq 1 ]] && echo GPU || echo CPU))..."
 "${COMPOSE[@]}" up -d --build
 
-echo "API:     http://localhost:${PORT}/v1   (model: ${MODEL_ALIAS:-qwen3-coder-30b})"
+echo "API:     http://localhost:${PORT}/v1   (model: ${MODEL_ALIAS:-qwen3-coder-next})"
 echo "Web UI:  http://localhost:${PORT}/"
 echo "Logs:    docker logs -f qwen3-coder"
 
 [[ $WAIT -eq 1 ]] || exit 0
 
-AUTH=()
-[[ -n "${LLAMA_API_KEY:-}" ]] && AUTH=(-H "Authorization: Bearer ${LLAMA_API_KEY}")
-echo "Waiting for the model to be ready (the first start downloads ~19 GB)..."
+echo "Waiting for the model to be ready (loading ~48 GB of weights)..."
 start=$(date +%s)
-until curl -fsS "${AUTH[@]}" "http://localhost:${PORT}/health" >/dev/null 2>&1; do
+until curl -fsS "http://localhost:${PORT}/health" >/dev/null 2>&1; do
   if ! docker ps --format '{{.Names}}' | grep -qx qwen3-coder; then
     echo "ERROR: container stopped. Last log lines:" >&2
     docker logs --tail 40 qwen3-coder >&2 || true

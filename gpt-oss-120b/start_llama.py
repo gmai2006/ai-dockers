@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """start_llama.py - a Claude-CLI-style interactive terminal for a local llama.cpp
-server running gpt-oss-120b.
+server running gpt-oss-120b or qwen3-coder-next.
 
 Replaces start_gpt_cli.sh. Uses only the Python standard library.
 
 How it works
 ------------
-* Starts `llama-server` with the gpt-oss-120b GGUF and the same tuning flags as
-  start_gpt_cli.sh, unless a healthy server is already listening at --url
-  (or one is given with --url). A server this script started is stopped on exit
-  unless --keep-server is set.
+* Asks which model to load: 1) gpt-oss-120b (default, Enter) or
+  2) qwen3-coder-next. -M gpt|qwen skips the menu; -p / piped runs use gpt.
+* Starts `llama-server` with that GGUF, unless a server at --url already offers it
+  (a router server from start_router_server.sh is used as is). A server this
+  script started is stopped on exit unless --keep-server is set.
+* Only one model is ever loaded (128 GB of memory): /model unloads the current
+  model and waits for it to exit before loading the other, and the script asks
+  before stopping any other llama-server it finds running.
 * Talks to the OpenAI-compatible /v1/chat/completions endpoint with streaming.
 * Optional agent tools (read/list/grep/write/edit files, run shell commands) the
   model can call, like Claude Code. Writes and shell commands ask first unless
@@ -53,7 +57,6 @@ except ImportError:  # pragma: no cover
 # Defaults (mirrors start_gpt_cli.sh)
 # --------------------------------------------------------------------------- #
 DEFAULT_SERVER = os.environ.get("LLAMA_SERVER", str(Path.home() / "llama.cpp/build/bin/llama-server"))
-DEFAULT_MODEL_DIR = os.environ.get("LLAMA_MODEL_DIR", str(Path.home() / "models/gpt-oss-120b"))
 DEFAULT_URL = os.environ.get("LLAMA_URL", "http://127.0.0.1:8080")
 HISTORY_FILE = Path.home() / ".start_llama_history"
 SESSION_DIR = Path.home() / ".start_llama" / "sessions"
@@ -61,21 +64,52 @@ SERVER_LOG = Path.home() / ".start_llama" / "llama-server.log"
 MAX_FILE_BYTES = 512 * 1024          # cap per attached file
 MAX_TOOL_OUTPUT = 30_000             # chars returned to the model per tool call
 
+# Flags shared by every model; per-model sampling flags live in MODELS below.
 SERVER_FLAGS = [
     "-ngl", "99",
     "-c", "131072",
     "-fa", "on",
     "-ctk", "q8_0",
     "-ctv", "q8_0",
-    "--temp", "1.0",
-    "--top-p", "1.0",
-    "--top-k", "0",
     "-b", "2048",
     "-ub", "512",
     "-t", "10",
     "--jinja",
     "--no-webui",
 ]
+
+# The models this script can run. Only one is ever loaded at a time (128 GB of
+# memory cannot hold both): switching stops the running server before the next
+# one starts. "alias" matches the section names in presets.ini, so a router
+# server (start_router_server.sh) is used as is.
+MODELS = {
+    "gpt": {
+        "alias": "gpt-oss-120b",
+        "dir": os.environ.get("LLAMA_MODEL_DIR", str(Path.home() / "models/gpt-oss-120b")),
+        "sampling": ["--temp", "1.0", "--top-p", "1.0", "--top-k", "0"],
+        "reasoning_effort": True,   # gpt-oss chat template takes reasoning_effort
+    },
+    "qwen": {
+        "alias": "qwen3-coder-next",
+        "dir": os.environ.get("LLAMA_QWEN_DIR", str(Path.home() / "models/qwen3-coder-next")),
+        "sampling": ["--temp", "0.6", "--top-p", "0.95"],
+        "reasoning_effort": False,
+    },
+}
+MODEL_ORDER = ["gpt", "qwen"]       # menu order: 1) gpt (default)  2) qwen
+DEFAULT_MODEL_KEY = "gpt"
+
+
+def model_key(name: str) -> str | None:
+    """Map '1', '2', 'gpt', 'qwen', or a full alias to a MODELS key."""
+    n = name.strip().lower()
+    if n.isdigit() and 1 <= int(n) <= len(MODEL_ORDER):
+        return MODEL_ORDER[int(n) - 1]
+    for k, spec in MODELS.items():
+        if n in (k, spec["alias"]) or spec["alias"].startswith(n):
+            return k
+    return None
+
 
 SYSTEM_PROMPT = """You are a helpful coding and analysis assistant running locally in a terminal.
 Current working directory: {cwd}
@@ -116,31 +150,86 @@ def server_healthy(url: str, timeout: float = 2.0) -> bool:
         return False
 
 
-def find_model(model: str | None) -> str:
-    if model:
-        if not Path(model).is_file():
-            sys.exit(red(f"Error: model file not found: {model}"))
-        return model
-    shards = sorted(glob.glob(os.path.join(DEFAULT_MODEL_DIR, "*.gguf")))
+class ServerError(Exception):
+    pass
+
+
+def served_models(url: str) -> list[str]:
+    """Model ids a running server offers (one for a plain server, several for a router)."""
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/v1/models", timeout=5) as r:
+            data = json.loads(r.read().decode())
+        return [m.get("id", "") for m in data.get("data", [])]
+    except Exception:
+        return []
+
+
+def find_model(key: str, override: str | None = None) -> str:
+    if override:
+        if not Path(override).expanduser().is_file():
+            raise ServerError(f"model file not found: {override}")
+        return str(Path(override).expanduser())
+    d = MODELS[key]["dir"]
+    shards = sorted(f for f in glob.glob(os.path.join(d, "**", "*.gguf"), recursive=True)
+                    if "mmproj" not in Path(f).name.lower())
     if not shards:
-        sys.exit(red(f"Error: no .gguf model in {DEFAULT_MODEL_DIR}. Download gpt-oss-120b first."))
-    return shards[0]  # first shard of a multi-part file
+        raise ServerError(f"no .gguf model in {d}. Download {MODELS[key]['alias']} first.")
+    first = [f for f in shards if re.search(r"-0*1-of-\d+\.gguf$", f)]
+    return (first or shards)[0]  # first shard of a multi-part file
 
 
-def start_server(args) -> subprocess.Popen | None:
-    """Return a Popen if we started a server, None if one was already running."""
-    if server_healthy(args.url):
-        if not args.quiet:
-            eprint(dim(f"Using llama-server already running at {args.url}"))
-        return None
-    if args.no_start:
-        sys.exit(red(f"Error: no llama-server answering at {args.url} (and --no-start given)."))
+def _proc_alive(pid: int) -> bool:
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        return state not in ("Z", "X")       # a zombie holds no memory
+    except (OSError, IndexError):
+        return False
 
+
+def llama_server_pids(exclude: int | None = None) -> list[tuple[int, str]]:
+    """Every llama-server process on this machine (Linux /proc scan)."""
+    found = []
+    for d in Path("/proc").glob("[0-9]*"):
+        try:
+            if (d / "comm").read_text().strip() != "llama-server":
+                continue
+            pid = int(d.name)
+            if pid == exclude or not _proc_alive(pid):
+                continue
+            cmd = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip()
+            found.append((pid, cmd))
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def terminate_pid(pid: int, grace: float = 30.0):
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    except PermissionError:
+        raise ServerError(f"no permission to stop llama-server PID {pid}; stop it yourself first")
+    t0 = time.time()
+    while _proc_alive(pid) and time.time() - t0 < grace:
+        time.sleep(0.5)
+    if _proc_alive(pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            return
+        t0 = time.time()
+        while _proc_alive(pid) and time.time() - t0 < 10:
+            time.sleep(0.5)
+
+
+def start_server(args, key: str, gguf: str | None = None) -> subprocess.Popen:
+    """Start llama-server for MODELS[key]; return once it answers /health."""
     binary = args.server_bin
     if not (Path(binary).is_file() and os.access(binary, os.X_OK)):
         binary = shutil.which("llama-server") or ""
     if not binary:
-        sys.exit(red("Error: llama-server not found in ~/llama.cpp/build/bin or PATH."))
+        raise ServerError("llama-server not found in ~/llama.cpp/build/bin or PATH.")
 
     if shutil.which("powerprofilesctl"):
         subprocess.run(["powerprofilesctl", "set", "performance"],
@@ -149,45 +238,168 @@ def start_server(args) -> subprocess.Popen | None:
     from urllib.parse import urlparse
     u = urlparse(args.url)
     host, port = u.hostname or "127.0.0.1", str(u.port or 8080)
-    model = find_model(args.model)
-    cmd = [binary, "-m", model, "--host", host, "--port", port, "-a", "gpt-oss-120b",
-           *SERVER_FLAGS, *args.server_arg]
+    spec = MODELS[key]
+    model = find_model(key, gguf)
+    cmd = [binary, "-m", model, "--host", host, "--port", port, "-a", spec["alias"],
+           *SERVER_FLAGS, *spec["sampling"], *args.server_arg]
     SERVER_LOG.parent.mkdir(parents=True, exist_ok=True)
     log = open(SERVER_LOG, "w")
     if not args.quiet:
-        eprint(dim(f"Starting llama-server: {Path(model).name} on {host}:{port}  (log: {SERVER_LOG})"))
+        eprint(dim(f"Starting llama-server: {Path(model).name} as {spec['alias']} on {host}:{port}"
+                   f"  (log: {SERVER_LOG})"))
     proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    log.close()
 
     t0 = time.time()
-    while True:
-        if proc.poll() is not None:
-            log.close()
-            tail = SERVER_LOG.read_text(errors="replace").splitlines()[-25:]
-            sys.exit(red("llama-server exited during startup:\n") + "\n".join(tail))
-        if server_healthy(args.url, timeout=1.0):
-            break
-        if time.time() - t0 > args.startup_timeout:
-            stop_server(proc)
-            sys.exit(red(f"llama-server did not become healthy within {args.startup_timeout}s. See {SERVER_LOG}"))
-        if not args.quiet and sys.stderr.isatty():
-            eprint(dim(f"\r  loading model... {int(time.time() - t0)}s"), end="")
-        time.sleep(1)
+    try:
+        while True:
+            if proc.poll() is not None:
+                tail = SERVER_LOG.read_text(errors="replace").splitlines()[-25:]
+                raise ServerError("llama-server exited during startup:\n" + "\n".join(tail))
+            if server_healthy(args.url, timeout=1.0):
+                break
+            if time.time() - t0 > args.startup_timeout:
+                stop_server(proc)
+                raise ServerError(f"llama-server did not become healthy within {args.startup_timeout}s. "
+                                  f"See {SERVER_LOG}")
+            if not args.quiet and sys.stderr.isatty():
+                eprint(dim(f"\r  loading {spec['alias']}... {int(time.time() - t0)}s"), end="")
+            time.sleep(1)
+    except KeyboardInterrupt:
+        stop_server(proc)
+        raise ServerError("model load cancelled")
     if not args.quiet:
-        eprint(dim(f"\r  model ready in {int(time.time() - t0)}s          "))
+        eprint(dim(f"\r  {spec['alias']} ready in {int(time.time() - t0)}s          "))
     return proc
 
 
 def stop_server(proc: subprocess.Popen | None):
+    """Stop a server we started and wait until it has exited (memory freed)."""
     if proc is None or proc.poll() is not None:
         return
     try:
         os.killpg(proc.pid, signal.SIGTERM)
-        proc.wait(timeout=20)
+        proc.wait(timeout=30)
     except Exception:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait(timeout=10)
         except Exception:
             pass
+
+
+class ServerManager:
+    """Keeps exactly one model loaded: stops whatever runs before loading another."""
+
+    def __init__(self, args):
+        self.args = args
+        self.proc: subprocess.Popen | None = None   # a server this script started
+        self.key: str | None = None                 # the MODELS key in use
+        self.gguf: dict[str, str] = {}              # -m override, kept for /model
+
+    @property
+    def alias(self) -> str:
+        return MODELS[self.key]["alias"] if self.key else ""
+
+    def _interactive(self) -> bool:
+        return sys.stdin.isatty() and not self.args.print_mode
+
+    def _stop_others(self, why: str):
+        """Stop llama-server processes we did not start, after asking."""
+        others = llama_server_pids(exclude=self.proc.pid if self.proc else None)
+        if not others:
+            return
+        eprint(yellow(f"  Another llama-server is running ({why}). Only one model fits in memory:"))
+        for pid, cmd in others:
+            eprint(dim(f"    PID {pid}: {cmd[:160]}"))
+        ok = False
+        if self._interactive():
+            try:
+                ok = input(yellow("  Stop it and continue? [y/N] ")).strip().lower() in ("y", "yes")
+            except (EOFError, KeyboardInterrupt):
+                print()
+        if not ok:
+            raise ServerError("another llama-server is running; stop it first "
+                              "(refusing to load a second model into 128 GB)")
+        for pid, _ in others:
+            terminate_pid(pid)
+        eprint(dim("  stopped"))
+
+    def _wait_port_free(self):
+        t0 = time.time()
+        while server_healthy(self.args.url, timeout=1.0) and time.time() - t0 < 30:
+            time.sleep(0.5)
+        if server_healthy(self.args.url, timeout=1.0):
+            raise ServerError(f"something still answers at {self.args.url}; cannot start a server there")
+
+    def ensure(self, key: str, gguf: str | None = None):
+        """Make MODELS[key] the one loaded model. Raises ServerError."""
+        if gguf:
+            self.gguf[key] = gguf
+        gguf = self.gguf.get(key)
+        alias = MODELS[key]["alias"]
+        url = self.args.url
+        if server_healthy(url):
+            ids = served_models(url)
+            if alias in ids:
+                # The right model, or a router server that swaps models itself.
+                if self.key is None and not self.args.quiet:
+                    eprint(dim(f"Using llama-server already running at {url} ({alias})"))
+                self.key = key
+                return
+            if self.args.no_start:
+                raise ServerError(f"the server at {url} offers {', '.join(ids) or 'another model'}, "
+                                  f"not {alias} (and --no-start given)")
+            if self.proc is not None and self.proc.poll() is None:
+                if not self.args.quiet:
+                    eprint(dim(f"  unloading {self.alias or 'current model'}..."))
+                stop_server(self.proc)
+                self.proc = None
+            else:
+                self._stop_others(f"serving {', '.join(ids) or 'another model'} at {url}")
+            self._wait_port_free()
+        elif self.args.no_start:
+            raise ServerError(f"no llama-server answering at {url} (and --no-start given).")
+        else:
+            if self.proc is not None:            # ours, but it died
+                stop_server(self.proc)
+                self.proc = None
+            self._stop_others("possibly on another port")
+        self.key = None
+        self.proc = start_server(self.args, key, gguf)
+        self.key = key
+
+    def shutdown(self):
+        if self.proc is not None and not self.args.keep_server:
+            if not self.args.quiet:
+                eprint(dim("Stopping llama-server..."))
+            stop_server(self.proc)
+            self.proc = None
+
+
+def choose_model(args) -> str:
+    """Pick the model: --model-name, else ask (1 = gpt default, 2 = qwen)."""
+    if args.model_name:
+        k = model_key(args.model_name)
+        if not k:
+            raise ServerError(f"unknown model {args.model_name!r}; choose gpt or qwen")
+        return k
+    if args.print_mode or not sys.stdin.isatty():
+        return DEFAULT_MODEL_KEY
+    print(bold("Select a model:"))
+    for i, k in enumerate(MODEL_ORDER, 1):
+        tag = dim("  (default)") if k == DEFAULT_MODEL_KEY else ""
+        print(f"  {i}) {k:<5} {MODELS[k]['alias']}{tag}")
+    while True:
+        try:
+            ans = input(cyan(f"Choice [1-{len(MODEL_ORDER)}, Enter = 1]: ")).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            raise ServerError("no model selected")
+        k = model_key(ans) if ans else DEFAULT_MODEL_KEY
+        if k:
+            return k
+        print(red("  please enter 1 or 2"))
 
 
 # --------------------------------------------------------------------------- #
@@ -474,8 +686,9 @@ class ToolRunner:
 # Chat client
 # --------------------------------------------------------------------------- #
 class Chat:
-    def __init__(self, args):
+    def __init__(self, args, server: ServerManager):
         self.args = args
+        self.server = server
         self.url = args.url.rstrip("/") + "/v1/chat/completions"
         self.system = args.system or SYSTEM_PROMPT.format(cwd=os.getcwd(), date=time.strftime("%Y-%m-%d"))
         if args.system_file:
@@ -512,12 +725,13 @@ class Chat:
     # -- HTTP ---------------------------------------------------------------- #
     def _request(self):
         body = {
-            "model": "gpt-oss-120b",
+            "model": self.server.alias,
             "messages": self.messages,
             "stream": True,
             "stream_options": {"include_usage": True},
-            "chat_template_kwargs": {"reasoning_effort": self.reasoning},
         }
+        if MODELS[self.server.key]["reasoning_effort"]:
+            body["chat_template_kwargs"] = {"reasoning_effort": self.reasoning}
         if self.args.max_tokens:
             body["max_tokens"] = self.args.max_tokens
         if self.args.temperature is not None:
@@ -684,6 +898,8 @@ Commands
   /file PATH [PATH...]   attach file(s) (globs ok) to your next message
   /load PATH             send the contents of a file as your prompt
   /system [TEXT|@PATH]   show or replace the system prompt (clears history)
+  /model [1|2|gpt|qwen]  show or switch the model (unloads the current one first;
+                           the conversation is kept)
   /reasoning low|medium|high   set gpt-oss reasoning effort
   /think                 toggle showing the model's reasoning
   /tools on|off          enable or disable agent tools
@@ -743,6 +959,38 @@ def mode_label(mode: str) -> str:
     return color(f"  ⏵⏵ {mode} mode")
 
 
+def switch_model(chat: Chat, name: str):
+    srv = chat.server
+    if not name:
+        for i, k in enumerate(MODEL_ORDER, 1):
+            mark = green("●") if k == srv.key else " "
+            print(f"  {mark} {i}) {k:<5} " + dim(MODELS[k]["alias"]))
+        print(dim("  /model 1|2|gpt|qwen to switch"))
+        return
+    key = model_key(name)
+    if key is None:
+        print(red(f"  unknown model {name}; choose 1 (gpt) or 2 (qwen)"))
+        return
+    if key == srv.key:
+        print(dim(f"  already using {srv.alias}"))
+        return
+    old = srv.key
+    try:
+        srv.ensure(key)
+    except ServerError as ex:
+        print(red(f"  cannot switch to {MODELS[key]['alias']}: {ex}"))
+        if old and srv.key is None:
+            print(dim(f"  reloading {MODELS[old]['alias']}..."))
+            try:
+                srv.ensure(old)
+            except ServerError as ex2:
+                print(red(f"  could not reload it either: {ex2}. Use /model to try again."))
+        return
+    print(green(f"  now using {srv.alias}") + dim("  (conversation kept; /clear to start fresh)"))
+    if not MODELS[key]["reasoning_effort"]:
+        print(dim("  /reasoning has no effect on this model"))
+
+
 def handle_command(chat: Chat, line: str) -> bool:
     """Run a slash command. Return False to exit."""
     cmd, _, rest = line[1:].partition(" ")
@@ -781,10 +1029,13 @@ def handle_command(chat: Chat, line: str) -> bool:
             chat.system = text
             chat.messages = [{"role": "system", "content": text}]
             print(dim("  system prompt set; conversation cleared"))
+    elif cmd == "model":
+        switch_model(chat, rest)
     elif cmd == "reasoning":
         if rest in ("low", "medium", "high"):
             chat.reasoning = rest
-        print(dim(f"  reasoning effort: {chat.reasoning}"))
+        note = "" if MODELS[chat.server.key]["reasoning_effort"] else f" (not used by {chat.server.alias})"
+        print(dim(f"  reasoning effort: {chat.reasoning}{note}"))
     elif cmd == "think":
         chat.show_thinking = not chat.show_thinking
         print(dim(f"  show thinking: {'on' if chat.show_thinking else 'off'}"))
@@ -833,10 +1084,10 @@ def repl(chat: Chat):
             # Shift+Tab: replace the line with "/mode next" and submit it
             readline.parse_and_bind(r'"\e[Z": "\C-a\C-k/mode next\n"')
 
-    print(bold("gpt-oss-120b") + dim(f" · llama.cpp · {chat.args.url} · reasoning {chat.reasoning}"
+    print(bold(chat.server.alias) + dim(f" · llama.cpp · {chat.args.url} · reasoning {chat.reasoning}"
                                      f" · tools {'on' if chat.tools_on else 'off'}"))
     print(mode_label(chat.tools.mode) + dim("  (Shift+Tab or /mode to switch)"))
-    print(dim(f"  cwd: {os.getcwd()}   /help for commands, /exit to quit"))
+    print(dim(f"  cwd: {os.getcwd()}   /model to switch model, /help for commands, /exit to quit"))
     try:
         while True:
             try:
@@ -874,10 +1125,12 @@ def repl(chat: Chat):
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(
         prog="start_llama.py",
-        description="Claude-CLI-style terminal for gpt-oss-120b on a local llama.cpp server.",
+        description="Claude-CLI-style terminal for gpt-oss-120b or qwen3-coder-next on a local "
+                    "llama.cpp server. Asks which model to load; only one is loaded at a time.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="examples:\n"
-               "  ./start_llama.py                          interactive session\n"
+               "  ./start_llama.py                          pick a model, then chat\n"
+               "  ./start_llama.py -M qwen                  skip the menu, use qwen3-coder-next\n"
                "  ./start_llama.py -f spec.md               attach a file, then chat\n"
                "  ./start_llama.py -p 'summarize' < log.txt one-shot, piped input\n"
                "  ./start_llama.py -p @task.md -o out.md    prompt from file, answer to file\n"
@@ -904,7 +1157,11 @@ def parse_args(argv=None):
     ap.add_argument("--temperature", type=float, help="override sampling temperature")
     ap.add_argument("--resume", metavar="PATH", help="resume a saved .json session")
     ap.add_argument("--url", default=DEFAULT_URL, help=f"llama-server URL (default: {DEFAULT_URL})")
-    ap.add_argument("-m", "--model", help="GGUF path (default: first *.gguf in ~/models/gpt-oss-120b)")
+    ap.add_argument("-M", "--model-name", metavar="NAME",
+                    help="model to use without asking: 1/gpt (gpt-oss-120b) or 2/qwen (qwen3-coder-next). "
+                         "Without it you are asked; non-interactive runs use gpt")
+    ap.add_argument("-m", "--model", help="GGUF path for the chosen model (default: first *.gguf in "
+                                          "~/models/gpt-oss-120b or ~/models/qwen3-coder-next)")
     ap.add_argument("--server-bin", default=DEFAULT_SERVER, help="llama-server binary")
     ap.add_argument("--server-arg", action="append", default=[], metavar="ARG",
                     help="extra argument for llama-server (repeatable, e.g. --server-arg=-c --server-arg=65536)")
@@ -936,9 +1193,14 @@ def main(argv=None) -> int:
             eprint(red("Error: -p needs a prompt (argument, @file, --prompt-file or stdin)."))
             return 2
 
-    server = start_server(args)
+    server = ServerManager(args)
     try:
-        chat = Chat(args)
+        try:
+            server.ensure(choose_model(args), args.model)
+        except ServerError as ex:
+            eprint(red(f"Error: {ex}"))
+            return 1
+        chat = Chat(args, server)
         if args.resume:
             chat.load(args.resume)
         for pat in args.file:
@@ -963,10 +1225,7 @@ def main(argv=None) -> int:
         repl(chat)
         return 0
     finally:
-        if server is not None and not args.keep_server:
-            if not args.quiet:
-                eprint(dim("Stopping llama-server..."))
-            stop_server(server)
+        server.shutdown()
 
 
 if __name__ == "__main__":
