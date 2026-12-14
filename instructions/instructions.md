@@ -1,7 +1,10 @@
-## create a react client to test the extraction
-- Does the existing paddleocr have a react client for testing like that of ai-cpu-stack/gateway?
-- if not clone the `ai-cpu-stack/gateway`, modify it for testing the paddingocr
-
+## Create a zip file for zai-org/GLM-OCR docker
+- model after the ai-cpu-stack
+- should contain gateway react-client so we can test the ocr
+- start_docker.sh to start
+- stop_docker.sh to stop
+- Dockerfile
+- docker-compose.yml
 
 
   

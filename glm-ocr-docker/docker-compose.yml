@@ -1,0 +1,60 @@
+# GLM-OCR stack (modelled after ai-cpu-stack):
+#   ollama       -> serves zai-org/GLM-OCR (Ollama model "glm-ocr", ~2.7 GB), pulled on first start
+#   gateway      -> FastAPI: /v1/ocr, /v1/extract, /health   (host port ${GATEWAY_PORT:-11002})
+#   react-client -> test page, nginx proxies /api/* to the gateway (host port ${CLIENT_PORT:-3002})
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: glmocr-ollama
+    environment:
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_KEEP_ALIVE=-1
+      - OLLAMA_FLASH_ATTENTION=1
+      - OCR_MODEL=${OCR_MODEL:-glm-ocr}
+    volumes:
+      - glmocr_ollama:/root/.ollama
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        ollama serve &
+        sleep 5
+        ollama pull "$${OCR_MODEL}"
+        wait
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list | grep -q \"$${OCR_MODEL}\""]
+      interval: 15s
+      timeout: 10s
+      start_period: 30s
+      retries: 60   # first start downloads the model
+    restart: unless-stopped
+
+  gateway:
+    build: ./gateway
+    image: glmocr-gateway:latest
+    container_name: glmocr-gateway
+    ports:
+      - "${GATEWAY_PORT:-11002}:8080"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OCR_MODEL=${OCR_MODEL:-glm-ocr}
+      - MAX_UPLOAD_MB=20
+      - MAX_IMAGE_SIDE=${MAX_IMAGE_SIDE:-2048}
+      - MAX_PDF_PAGES=${MAX_PDF_PAGES:-10}
+      - NUM_THREAD=${NUM_THREAD:-10}   # CPU threads; 0 = all cores (slow on big.LITTLE / busy CPUs)
+    depends_on:
+      - ollama
+    restart: unless-stopped
+
+  react-client:
+    build: ./react-client
+    image: glmocr-react-client:latest
+    container_name: glmocr-react-client
+    ports:
+      - "${CLIENT_PORT:-3002}:80"
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+volumes:
+  glmocr_ollama:

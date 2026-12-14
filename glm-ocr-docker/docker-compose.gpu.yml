@@ -1,0 +1,11 @@
+# GPU override for Ollama. start_docker.sh adds it automatically when Docker sees an NVIDIA GPU
+# (NVIDIA Container Toolkit / CDI; check: docker info | grep -i nvidia). Same as 'docker run --gpus all'.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
