@@ -1,0 +1,79 @@
+# Chat agent stack: chat-agent (FastAPI) -> ollama (Qwen3 / Gemma 3) + speaches (Whisper STT) + kokoro (TTS).
+# Modeled on ../ai-cpu-stack. GPU for the LLM is added by docker-compose.gpu.yml (start_chat_agent.sh does it
+# automatically when nvidia-smi works). Settings come from .env (see .env.example).
+services:
+  chat-agent:
+    build: ./agent
+    container_name: chat-agent
+    ports:
+      - "${CHAT_AGENT_PORT:-10100}:8080"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - STT_BASE_URL=http://speaches:8000
+      - TTS_BASE_URL=http://kokoro-tts:8880
+      - LLM_MODEL=${LLM_MODEL:-qwen3:4b}
+      - STT_MODEL=${STT_MODEL:-Systran/faster-whisper-small}
+      - TTS_VOICE_ES=${TTS_VOICE_ES:-ef_dora}
+      - TTS_VOICE_EN=${TTS_VOICE_EN:-af_heart}
+      - API_KEY=${CHAT_AGENT_API_KEY:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-*}
+      - MAX_HISTORY_TURNS=${MAX_HISTORY_TURNS:-8}
+    volumes:
+      - ./agent/prompts:/app/prompts:ro
+    depends_on: [ollama, speaches, kokoro-tts]
+    # default: reaches ollama, speaches, kokoro-tts; shared-net: reached by resident as http://chat-agent:8080
+    networks: [default, shared-net]
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: chat-ollama
+    environment:
+      - OLLAMA_NUM_PARALLEL=${OLLAMA_NUM_PARALLEL:-2}
+      - OLLAMA_KEEP_ALIVE=-1
+      - OLLAMA_FLASH_ATTENTION=1
+      - LLM_MODEL=${LLM_MODEL:-qwen3:4b}
+    volumes:
+      - ollama_data:/root/.ollama
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        ollama serve &
+        sleep 5
+        ollama pull "$$LLM_MODEL"
+        ollama run "$$LLM_MODEL" "hi" --think=false >/dev/null 2>&1 || true
+        wait
+    restart: unless-stopped
+
+  # Speech-to-text, multilingual Whisper (NOT the .en models: Spanish needs the multilingual ones)
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    container_name: chat-speaches
+    environment:
+      - WHISPER__MODEL=${STT_MODEL:-Systran/faster-whisper-small}
+      - WHISPER__INFERENCE_DEVICE=cpu
+      - WHISPER__COMPUTE_TYPE=int8
+    volumes:
+      - hf_cache:/home/ubuntu/.cache/huggingface/hub
+    restart: unless-stopped
+
+  # Text-to-speech, Kokoro-82M (English and Spanish voices)
+  kokoro-tts:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
+    container_name: chat-kokoro
+    environment:
+      - USE_GPU=false
+      - ONNX_NUM_THREADS=4
+    restart: unless-stopped
+
+volumes:
+  ollama_data:
+  hf_cache:
+
+networks:
+  default:
+  # Same fixed-name network as the other Loveland stacks (see ../ai-cpu-stack/docker-compose.yml).
+  # Only chat-agent joins it: http://chat-agent:8080
+  shared-net:
+    name: loveland-shared
