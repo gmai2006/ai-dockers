@@ -2,7 +2,7 @@
 # Start the local test-data model and its API (testdata-ollama + testdata-api), and wait until it is ready.
 #
 #   ./start_docker.sh               # build and start; pull the model the first time (18.6 GB); wait for /health ready
-#   ./start_docker.sh --no-pull     # never pull the model (fails if it is not in models/ yet)
+#   ./start_docker.sh --no-pull     # never pull the model (fails if it is not in ~/models/ollama yet)
 #   ./start_docker.sh --no-wait     # start and return without waiting
 #   TESTDATA_MODEL=gpt-oss:120b ./start_docker.sh     # another model (any Ollama tag); it is pulled the first time
 #
@@ -28,17 +28,21 @@ if docker compose version >/dev/null 2>&1; then COMPOSE=(docker compose)
 elif command -v docker-compose >/dev/null 2>&1; then COMPOSE=(docker-compose)
 else echo "Error: Docker Compose is not installed or not in PATH." >&2; exit 1; fi
 
-mkdir -p models
+# The shared model folder ~/models (as ../gpt-oss-120b, ../ai-cpu-stack). Created here so it belongs to you,
+# not to root (Docker would create it as root). Set MODELS_DIR for another folder.
+MODELS_DIR=${MODELS_DIR:-$HOME/models}
+mkdir -p "$MODELS_DIR/ollama"
+export MODELS_DIR
 echo "==> starting the containers (model: $TESTDATA_MODEL)"
 "${COMPOSE[@]}" up -d --build
 
 if docker exec testdata-ollama ollama list 2>/dev/null | awk 'NR > 1 { print $1 }' | grep -qxF "$TESTDATA_MODEL"; then
-  echo "==> $TESTDATA_MODEL is in $HERE/models"
+  echo "==> $TESTDATA_MODEL is in $MODELS_DIR/ollama"
 elif [[ $pull == 1 ]]; then
-  echo "==> pulling $TESTDATA_MODEL (first time only, into $HERE/models)"
+  echo "==> pulling $TESTDATA_MODEL (first time only, into $MODELS_DIR/ollama)"
   docker exec testdata-ollama ollama pull "$TESTDATA_MODEL"
 else
-  echo "$TESTDATA_MODEL is not in $HERE/models; run without --no-pull" >&2; exit 1
+  echo "$TESTDATA_MODEL is not in $MODELS_DIR/ollama; run without --no-pull" >&2; exit 1
 fi
 
 [[ $wait == 1 ]] || { echo "==> started; check $API_URL/health"; exit 0; }

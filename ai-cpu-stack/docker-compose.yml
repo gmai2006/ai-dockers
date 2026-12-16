@@ -9,8 +9,8 @@ services:
       - OLLAMA_BASE_URL=http://ollama:11434
       - STT_BASE_URL=http://speaches:8000
       - TTS_BASE_URL=http://kokoro-tts:8880
-      - LLM_MODEL=qwen2.5:3b
-      - STT_MODEL=Systran/faster-whisper-small
+      - LLM_MODEL=${LLM_MODEL:-qwen2.5:7b}
+      - STT_MODEL=${STT_MODEL:-Systran/faster-whisper-medium}
       - OMP_NUM_THREADS=4
     depends_on:
       - ollama
@@ -27,16 +27,26 @@ services:
       - OLLAMA_NUM_PARALLEL=1
       - OLLAMA_KEEP_ALIVE=-1
       - OLLAMA_FLASH_ATTENTION=1
+      # the default context is far smaller than a chunk of meeting transcript plus the instructions (Legislative F13)
+      - OLLAMA_CONTEXT_LENGTH=${OLLAMA_CONTEXT_LENGTH:-16384}
+      # pulled on start: LLM_MODEL (the gateway's model, warmed up) and EXTRA_MODELS (space-separated; for
+      # an app that names another model in its /v1/chat/completions requests). All three apps use LLM_MODEL now.
+      - LLM_MODEL=${LLM_MODEL:-qwen2.5:7b}
+      - EXTRA_MODELS=${EXTRA_MODELS:-}
+      # The model store is shared with the other Ollama stacks (../vision_docker, ../chat_agent, ...): never
+      # prune on start, or one server would delete the blobs another is still pulling.
+      - OLLAMA_NOPRUNE=1
     volumes:
-      - ollama_data:/root/.ollama
+      # The shared model folder ~/models (as ../gpt-oss-120b): every Ollama stack mounts ~/models/ollama.
+      - ${MODELS_DIR:-${HOME}/models}/ollama:/root/.ollama/models
     entrypoint:
       - /bin/sh
       - -c
       - |
         ollama serve &
         sleep 5
-        ollama pull qwen2.5:3b
-        ollama run qwen2.5:3b "hi" >/dev/null 2>&1 || true
+        for m in $$LLM_MODEL $$EXTRA_MODELS; do ollama pull "$$m"; done
+        ollama run "$$LLM_MODEL" "hi" >/dev/null 2>&1 || true
         wait
     restart: unless-stopped
 
@@ -45,14 +55,17 @@ services:
     image: ghcr.io/speaches-ai/speaches:latest-cpu
     container_name: ai-speaches
     environment:
-      - WHISPER__MODEL=Systran/faster-whisper-small
+      - WHISPER__MODEL=${STT_MODEL:-Systran/faster-whisper-medium}
       - WHISPER__INFERENCE_DEVICE=cpu
       - WHISPER__COMPUTE_TYPE=int8
+      - HF_HUB_DOWNLOAD_TIMEOUT=120   # the medium model (about 1.5 GB) timed out at the library's default 10 s
     volumes:
-      - hf_cache:/home/ubuntu/.cache/huggingface/hub
+      # Whisper is downloaded here on its first use: ~/models/huggingface/hub/models--Systran--faster-whisper-*
+      - ${MODELS_DIR:-${HOME}/models}/huggingface/hub:/home/ubuntu/.cache/huggingface/hub
     restart: unless-stopped
 
   # 4. Text-to-Speech via Kokoro-82M ONNX (CPU)
+  # (the Kokoro voices ship inside the image, as CLIP does in the gateway's: nothing in ~/models)
   kokoro-tts:
     image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
     container_name: ai-kokoro
@@ -60,10 +73,6 @@ services:
       - USE_GPU=false
       - ONNX_NUM_THREADS=4
     restart: unless-stopped
-
-volumes:
-  ollama_data:
-  hf_cache:
 
 networks:
   default:
@@ -73,6 +82,7 @@ networks:
   # created for project" warning). Only the gateway joins it; ollama, speaches and kokoro stay on default.
   # Address peers by these unique names, never by service names such as "api" or "ui" (each stack has one):
   #   http://resident-api:8080  http://legislative-api:8080  http://loveland-cms-api:8080  http://ai-gateway:8080
+  #   http://vision-gateway:8080 (../vision_docker)  http://anonymizer-api:8000 (../anonymizer_docker)
   #   (loveland_cms: the hyphenated alias, since Tomcat answers 400 to a Host header with "_")
   # Test stacks (docker-compose.test.yml): resident-api-test, legislative-api-test, loveland-cms-api-test.
   shared-net:

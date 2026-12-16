@@ -33,8 +33,10 @@ services:
       - OLLAMA_KEEP_ALIVE=-1
       - OLLAMA_FLASH_ATTENTION=1
       - LLM_MODEL=${LLM_MODEL:-qwen3:4b}
+      # shared Ollama store (~/models/ollama, ../ai-cpu-stack README): never prune on start
+      - OLLAMA_NOPRUNE=1
     volumes:
-      - ollama_data:/root/.ollama
+      - ${MODELS_DIR:-${HOME}/models}/ollama:/root/.ollama/models
     entrypoint:
       - /bin/sh
       - -c
@@ -55,7 +57,7 @@ services:
       - WHISPER__INFERENCE_DEVICE=cpu
       - WHISPER__COMPUTE_TYPE=int8
     volumes:
-      - hf_cache:/home/ubuntu/.cache/huggingface/hub
+      - ${MODELS_DIR:-${HOME}/models}/huggingface/hub:/home/ubuntu/.cache/huggingface/hub
     restart: unless-stopped
 
   # Text-to-speech, Kokoro-82M (English and Spanish voices)
@@ -66,10 +68,6 @@ services:
       - USE_GPU=false
       - ONNX_NUM_THREADS=4
     restart: unless-stopped
-
-volumes:
-  ollama_data:
-  hf_cache:
 
 networks:
   default:

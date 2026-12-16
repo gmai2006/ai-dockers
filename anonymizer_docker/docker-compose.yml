@@ -1,0 +1,28 @@
+services:
+  # EgoBlur face and license-plate detection on ONNX Runtime behind FastAPI (moved from the 311 app's
+  # docker/anonymizer, todo G7.3). The models are not in the image: export them once into ~/models/egoblur
+  # (README.md; the shared model folder, as ../gpt-oss-120b). The photo is processed in memory and not kept.
+  anonymizer:
+    build: ./anonymizer
+    container_name: anonymizer-api
+    ports:
+      - "10020:8000"
+    environment:
+      FACE_MODEL_PATH: /app/models/ego_blur_face.onnx
+      LP_MODEL_PATH: /app/models/ego_blur_lp.onnx
+      ONNX_INTRA_OP_THREADS: ${ANONYMIZER_THREADS:-4}
+      DEFAULT_FACE_THRESHOLD: ${ANONYMIZER_FACE_THRESHOLD:-0.15}
+      DEFAULT_LP_THRESHOLD: ${ANONYMIZER_LP_THRESHOLD:-0.15}
+      MAX_IMAGE_SIZE_MB: ${ANONYMIZER_MAX_IMAGE_MB:-15}
+    volumes:
+      - ${MODELS_DIR:-${HOME}/models}/egoblur:/app/models:ro
+    # default: this stack; shared-net: reached by the apps as http://anonymizer-api:8000
+    networks: [default, shared-net]
+    restart: unless-stopped
+
+networks:
+  default:
+  # The shared network of the local stacks (resident, loveland_legislative, loveland_cms, ai-cpu-stack):
+  # created by whichever starts first.
+  shared-net:
+    name: loveland-shared

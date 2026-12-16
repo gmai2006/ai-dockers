@@ -8,7 +8,7 @@ is. The model runs on this machine (NVIDIA GPU, Ollama); nothing is sent to an o
 | File | What it is |
 |---|---|
 | `start_docker.sh` | builds and starts both containers, pulls the model the first time, waits until `/health` says ready |
-| `stop_docker.sh` | stops and removes the containers; the model stays in `./models` |
+| `stop_docker.sh` | stops and removes the containers; the model stays in `~/models/ollama` (the shared model folder) |
 | `Dockerfile` | the API image (Python 3.12, FastAPI, uvicorn, httpx) |
 | `docker-compose.yml` | the two containers, the ports, the GPU, the model folder |
 | `api.py` | the FastAPI service in front of the model (Ollama has an API of its own, but not one that knows about schemas) |
@@ -27,7 +27,7 @@ Any other Ollama tag works: `TESTDATA_MODEL=gpt-oss:120b ./start_docker.sh` (65 
 - Docker with Compose V2, and an NVIDIA GPU that Docker can see (`docker run --rm --gpus all ollama/ollama nvidia-smi -L`
   must list it). Without a GPU, remove the `deploy:` block of `docker-compose.yml`: it runs on the CPU, much slower.
 - Memory for the model: about 20 GB for the default one (the 120 GB machine this was made on has plenty).
-- Disk: 18.6 GB in `./models` for the default model, the first time.
+- Disk: 18.6 GB in `~/models/ollama` for the default model, the first time.
 - Free ports 8195 and 11437 on 127.0.0.1.
 
 ## Set up and run

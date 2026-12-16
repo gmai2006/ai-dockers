@@ -11,8 +11,10 @@ services:
       - OLLAMA_KEEP_ALIVE=-1
       - OLLAMA_FLASH_ATTENTION=1
       - OCR_MODEL=${OCR_MODEL:-glm-ocr}
+      # shared Ollama store (~/models/ollama, ../ai-cpu-stack README): never prune on start
+      - OLLAMA_NOPRUNE=1
     volumes:
-      - glmocr_ollama:/root/.ollama
+      - ${MODELS_DIR:-${HOME}/models}/ollama:/root/.ollama/models
     entrypoint:
       - /bin/sh
       - -c
@@ -55,6 +57,3 @@ services:
     depends_on:
       - gateway
     restart: unless-stopped
-
-volumes:
-  glmocr_ollama:

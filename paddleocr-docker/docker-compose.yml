@@ -16,7 +16,5 @@ services:
       - OCR_DEVICE=${OCR_DEVICE:-cpu}
       - MAX_UPLOAD_MB=20
     volumes:
-      - paddleocr_models:/app/models
-
-volumes:
-  paddleocr_models:
+      # the shared model folder (as ../gpt-oss-120b): ~/models/paddleocr
+      - ${MODELS_DIR:-${HOME}/models}/paddleocr:/app/models

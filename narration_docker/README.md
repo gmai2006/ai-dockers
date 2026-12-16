@@ -9,7 +9,7 @@ loveland_app/resident).
 |---|---|
 | `docker-compose-narration.yml` | two containers: `narration-ollama` (Ollama with the model) and `narration-api` (FastAPI, `127.0.0.1:8190`) |
 | `start_docker.sh` / `stop_docker.sh` | start (and wait until ready) / stop |
-| `models/` | the model files (15 GB) on the host disk, a bind mount, kept when the containers are removed; not in git |
+| `~/models/ollama` | the model files (15 GB) in the shared host model folder (one Ollama store for every stack, see `../ai-cpu-stack/README.md`), a bind mount, kept when the containers are removed |
 | `api/` | the service: `app.py` (endpoints), `rules.py` (the prompts and the rule checker), `Dockerfile` |
 | `cases/` | empty; the folder mounted as the service's test cases unless `TEST_CASES=...` is set (see below) |
 
@@ -19,7 +19,7 @@ loveland_app/resident).
 ~/apps/dockers/narration_docker/start_docker.sh
 ```
 
-It builds and starts both containers, pulls `mistral-small3.2:24b` into `models/` the first time (15 GB, about 4 minutes at
+It builds and starts both containers, pulls `mistral-small3.2:24b` into `~/models/ollama` the first time (15 GB, about 4 minutes at
 75 MB/s), and waits until `GET http://127.0.0.1:8190/health` answers `{"ready": true, ...}` (the first load of the model takes about
 3 minutes). Options: `--no-pull` (fail instead of downloading), `--no-wait` (return at once). Environment: `NARRATION_MODEL`
 (another Ollama model), `WAIT_SECONDS` (default 600), `TEST_CASES=/path/to/app/test-cases` (only needed to call
@@ -40,7 +40,7 @@ docker logs -f narration-api                # the service's log
 ~/apps/dockers/narration_docker/stop_docker.sh
 ```
 
-It removes both containers and frees the memory. The model stays in `models/`, so the next start doesn't download it again.
+It removes both containers and frees the memory. The model stays in `~/models/ollama`, so the next start doesn't download it again.
 Don't stop or rebuild the containers while an application is generating narration: the request in progress is lost.
 
 ## Rebuild after changing the service

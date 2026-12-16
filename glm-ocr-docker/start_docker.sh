@@ -4,6 +4,11 @@ set -euo pipefail
 # Navigate to the directory where this script is located
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
+# The shared model folder ~/models (as ../gpt-oss-120b, ../ai-cpu-stack). Created here so it belongs to you,
+# not to root (Docker would create it as root). Set MODELS_DIR for another folder.
+MODELS_DIR=${MODELS_DIR:-$HOME/models}
+mkdir -p "$MODELS_DIR/ollama"
+export MODELS_DIR
 
 # GPU is used automatically when Docker can see an NVIDIA GPU (NVIDIA Container Toolkit / CDI).
 #   ./start_docker.sh         auto-detect

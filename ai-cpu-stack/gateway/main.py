@@ -29,8 +29,8 @@ app = FastAPI(
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://ollama:11434")
 STT_BASE_URL = os.getenv("STT_BASE_URL", "http://speaches:8000")
 TTS_BASE_URL = os.getenv("TTS_BASE_URL", "http://kokoro-tts:8880")
-LLM_MODEL = os.getenv("LLM_MODEL", "qwen3.5:4b")
-STT_MODEL = os.getenv("STT_MODEL", "Systran/faster-whisper-small")
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b")
+STT_MODEL = os.getenv("STT_MODEL", "Systran/faster-whisper-medium")
 
 # Initialize local CPU models once at startup
 ocr_engine = RapidOCR()
@@ -253,7 +253,7 @@ async def _ollama_generate(payload: dict[str, Any], timeout: float = 300.0) -> d
     except httpx.TimeoutException:
         raise HTTPException(
             status_code=504,
-            detail=f"Ollama timed out after {timeout}s on CPU. Consider switching LLM_MODEL to qwen2.5:3b or llama3.2:3b.",
+            detail=f"Ollama timed out after {timeout}s on CPU. Consider a smaller LLM_MODEL (qwen2.5:3b or llama3.2:3b).",
         )
     except httpx.RequestError as exc:
         raise HTTPException(status_code=502, detail=f"Cannot reach Ollama service: {exc}")

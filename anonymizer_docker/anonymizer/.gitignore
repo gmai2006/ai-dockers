@@ -1,0 +1,3 @@
+# the exported models are large and come from Meta under its own licence: not committed
+models/*.onnx
+models/*.jit
