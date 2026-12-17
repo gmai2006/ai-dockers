@@ -5,9 +5,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-# The shared model folder ~/models (as ../gpt-oss-120b, ../ai-cpu-stack). Created here so it belongs to you,
+# The shared model folder /srv/models (as ../gpt-oss-120b, ../ai-cpu-stack). Created here so it belongs to you,
 # not to root (Docker would create it as root). Set MODELS_DIR for another folder.
-MODELS_DIR=${MODELS_DIR:-$HOME/models}
+MODELS_DIR=${MODELS_DIR:-/srv/models}
 mkdir -p "$MODELS_DIR/huggingface/hub"
 export MODELS_DIR
 

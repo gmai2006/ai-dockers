@@ -37,8 +37,8 @@ services:
       # prune on start, or one server would delete the blobs another is still pulling.
       - OLLAMA_NOPRUNE=1
     volumes:
-      # The shared model folder ~/models (as ../gpt-oss-120b): every Ollama stack mounts ~/models/ollama.
-      - ${MODELS_DIR:-${HOME}/models}/ollama:/root/.ollama/models
+      # The shared model folder /srv/models (as ../gpt-oss-120b): every Ollama stack mounts /srv/models/ollama.
+      - ${MODELS_DIR:-/srv/models}/ollama:/root/.ollama/models
     entrypoint:
       - /bin/sh
       - -c
@@ -60,12 +60,12 @@ services:
       - WHISPER__COMPUTE_TYPE=int8
       - HF_HUB_DOWNLOAD_TIMEOUT=120   # the medium model (about 1.5 GB) timed out at the library's default 10 s
     volumes:
-      # Whisper is downloaded here on its first use: ~/models/huggingface/hub/models--Systran--faster-whisper-*
-      - ${MODELS_DIR:-${HOME}/models}/huggingface/hub:/home/ubuntu/.cache/huggingface/hub
+      # Whisper is downloaded here on its first use: /srv/models/huggingface/hub/models--Systran--faster-whisper-*
+      - ${MODELS_DIR:-/srv/models}/huggingface/hub:/home/ubuntu/.cache/huggingface/hub
     restart: unless-stopped
 
   # 4. Text-to-Speech via Kokoro-82M ONNX (CPU)
-  # (the Kokoro voices ship inside the image, as CLIP does in the gateway's: nothing in ~/models)
+  # (the Kokoro voices ship inside the image, as CLIP does in the gateway's: nothing in /srv/models)
   kokoro-tts:
     image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
     container_name: ai-kokoro

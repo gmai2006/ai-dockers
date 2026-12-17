@@ -66,21 +66,21 @@ else
   HF_CMD="$HF_VENV/bin/huggingface-cli"
 fi
 
-mkdir -p "$HOME/models/gpt-oss-120b" "$HOME/models/qwen3-coder-next"
+mkdir -p "/srv/models/gpt-oss-120b" "/srv/models/qwen3-coder-next"
 
 HF_HUB_ENABLE_HF_TRANSFER=1 "$HF_CMD" download \
   ggml-org/gpt-oss-120b-GGUF \
   --include "gpt-oss-120b-MXFP4.gguf" \
-  --local-dir "$HOME/models/gpt-oss-120b"
+  --local-dir "/srv/models/gpt-oss-120b"
 
 HF_HUB_ENABLE_HF_TRANSFER=1 "$HF_CMD" download \
   Qwen/Qwen3-Coder-Next-GGUF \
   --include "*Q4_K_M*" \
-  --local-dir "$HOME/models/qwen3-coder-next"
+  --local-dir "/srv/models/qwen3-coder-next"
 
 echo "=== 5. Copying presets.ini with resolved HOME path ==="
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-sed "s|/home/\$USER|$HOME|g" "$SCRIPT_DIR/presets.ini" > "$HOME/models/presets.ini"
+sed "s|/home/\$USER|$HOME|g" "$SCRIPT_DIR/presets.ini" > "/srv/models/presets.ini"
 
 echo "=== 6. Adding CLI switching aliases to ~/.bashrc ==="
 if ! grep -q 'switch-model()' "$HOME/.bashrc"; then

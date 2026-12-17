@@ -5,17 +5,17 @@ behind a small **FastAPI** service. Upload an image, get back the recognized tex
 a confidence score for each line, and each line's bounding box.
 
 - Text detection and recognition use the official PP-OCR models (downloaded on first start).
-- The models are cached in the shared host model folder `~/models/paddleocr`, so later starts are fast.
+- The models are cached in the shared host model folder `/srv/models/paddleocr`, so later starts are fast.
 - CPU by default. Works on **x86_64 and arm64/aarch64** (e.g. DGX Spark, Apple Silicon hosts, Graviton).
 
 ## Included Files
 - `Dockerfile`: builds a `python:3.11-slim` image with PaddlePaddle, PaddleOCR and FastAPI.
-- `docker-compose.yml`: service `paddleocr`, port `11001:8000`, bind mount `~/models/paddleocr` (`MODELS_DIR`).
+- `docker-compose.yml`: service `paddleocr`, port `11001:8000`, bind mount `/srv/models/paddleocr` (`MODELS_DIR`).
 - `docker-compose.gpu.yml`: optional NVIDIA GPU override (x86_64 only, see below).
 - `app.py`: the FastAPI application.
 - `requirements.txt`: Python dependencies.
 - `start_docker.sh`: builds the image and starts the container in detached mode.
-- `stop_docker.sh`: stops and removes the container (the models in `~/models/paddleocr` are kept).
+- `stop_docker.sh`: stops and removes the container (the models in `/srv/models/paddleocr` are kept).
 - `react-client-paddleocr/`: optional React test page at http://localhost:3001 (see its README).
 
 ## Usage

@@ -1,10 +1,10 @@
 # A local language model that writes test data for a database schema, with nothing leaving this machine.
 #
 #   ./start_docker.sh     # build, start, pull the model the first time (18.6 GB), wait until /health says ready
-#   ./stop_docker.sh      # stop (the model stays in ~/models/ollama)
+#   ./stop_docker.sh      # stop (the model stays in /srv/models/ollama)
 #
 # testdata-ollama: Ollama serving the model on the NVIDIA GPU. The model files live in the shared host folder
-#   ~/models/ollama (a bind mount, one Ollama store for every stack), so they stay when the container is removed.
+#   /srv/models/ollama (a bind mount, one Ollama store for every stack), so they stay when the container is removed.
 # testdata-api: the FastAPI service in front of it (api.py): POST /generate, /chat, /schema/parse.
 # Only 127.0.0.1:8195 (the API) and 127.0.0.1:11437 (Ollama, for debugging) are published.
 name: testdata
@@ -21,7 +21,7 @@ services:
       OLLAMA_HOST: "0.0.0.0:11434"
       OLLAMA_NOPRUNE: "1"                # shared store: never prune on start
     volumes:
-      - ${MODELS_DIR:-${HOME}/models}/ollama:/root/.ollama/models
+      - ${MODELS_DIR:-/srv/models}/ollama:/root/.ollama/models
     ports:
       - "127.0.0.1:11437:11434"
     deploy:

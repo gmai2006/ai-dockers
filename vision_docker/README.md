@@ -13,7 +13,7 @@ The photo is processed in memory and never stored. Ollama publishes no port; onl
 ## Model
 
 `VISION_MODEL` (default **`qwen2.5vl:3b`**, about 3.2 GB) is pulled on the first start into the
-shared model folder `~/models/ollama` (one Ollama store for every stack, see `../ai-cpu-stack/README.md`). It is the model the 311 test stack has used, and it returns schema-valid JSON on CPU.
+shared model folder `/srv/models/ollama` (one Ollama store for every stack, see `../ai-cpu-stack/README.md`). It is the model the 311 test stack has used, and it returns schema-valid JSON on CPU.
 The 311 app's earlier default `gemma4` was never pulled on this machine. Any Ollama vision model works:
 
 ```bash
@@ -26,7 +26,7 @@ Then set the same name in the app (`PHOTO_SUGGESTIONS_MODEL`).
 
 ```bash
 ./start_vision.sh      # docker compose up -d --build, then wait until the model is pulled
-./stop_vision.sh       # docker compose down (the model stays in ~/models/ollama)
+./stop_vision.sh       # docker compose down (the model stays in /srv/models/ollama)
 ```
 
 The first start downloads the model, which takes a while. On CPU the first request takes about 50 s

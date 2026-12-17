@@ -17,7 +17,7 @@ services:
     networks: [default, shared-net]
     restart: unless-stopped
 
-  # 2. The vision model on Ollama (CPU). Pulled on the first start into ~/models/ollama; later starts are quick.
+  # 2. The vision model on Ollama (CPU). Pulled on the first start into /srv/models/ollama; later starts are quick.
   ollama:
     image: ollama/ollama:latest
     container_name: vision-ollama
@@ -25,11 +25,11 @@ services:
       - OLLAMA_NUM_PARALLEL=1
       - OLLAMA_KEEP_ALIVE=${OLLAMA_KEEP_ALIVE:-10m}
       - VISION_MODEL=${VISION_MODEL:-qwen2.5vl:3b}
-      # shared Ollama store (~/models/ollama, ../ai-cpu-stack README): never prune on start
+      # shared Ollama store (/srv/models/ollama, ../ai-cpu-stack README): never prune on start
       - OLLAMA_NOPRUNE=1
     volumes:
-      # The shared model folder: one Ollama store for every stack (~/models/ollama, see ../ai-cpu-stack README)
-      - ${MODELS_DIR:-${HOME}/models}/ollama:/root/.ollama/models
+      # The shared model folder: one Ollama store for every stack (/srv/models/ollama, see ../ai-cpu-stack README)
+      - ${MODELS_DIR:-/srv/models}/ollama:/root/.ollama/models
     entrypoint:
       - /bin/sh
       - -c

@@ -6,7 +6,7 @@ model server, plus a React client.
 
 | Container             | Image / code                    | Role                                                          | Host port |
 |-----------------------|---------------------------------|---------------------------------------------------------------|-----------|
-| `glmocr-ollama`       | `ollama/ollama` (model `glm-ocr`, ~2.7 GB) | Runs GLM-OCR. The model is pulled on first start (into the shared `~/models/ollama`) | not exposed |
+| `glmocr-ollama`       | `ollama/ollama` (model `glm-ocr`, ~2.7 GB) | Runs GLM-OCR. The model is pulled on first start (into the shared `/srv/models/ollama`) | not exposed |
 | `glmocr-gateway`      | `./gateway` (FastAPI + PyMuPDF) | Public API: images and PDFs, tasks, JSON extraction           | `11002`   |
 | `glmocr-react-client` | `./react-client` (Vite + nginx) | Test page. nginx proxies `/api/*` to `gateway:8080`           | `3002`    |
 
@@ -15,7 +15,7 @@ model server, plus a React client.
 ./start_docker.sh          # auto: uses the NVIDIA GPU if Docker can see one, else CPU
 ./start_docker.sh --gpu    # require the GPU (adds docker-compose.gpu.yml)
 ./start_docker.sh --cpu    # force CPU
-./stop_docker.sh           # stops everything; the model stays in `~/models/ollama`
+./stop_docker.sh           # stops everything; the model stays in `/srv/models/ollama`
 ```
 First start: `docker logs -f glmocr-ollama` shows the model download.
 

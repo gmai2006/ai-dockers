@@ -56,7 +56,7 @@ except ImportError:  # pragma: no cover
 # --------------------------------------------------------------------------- #
 # Defaults (mirrors start_gpt_cli.sh)
 # --------------------------------------------------------------------------- #
-DEFAULT_SERVER = os.environ.get("LLAMA_SERVER", str(Path.home() / "llama.cpp/build/bin/llama-server"))
+DEFAULT_SERVER = os.environ.get("LLAMA_SERVER", "/opt/llama.cpp/bin/llama-server")
 DEFAULT_URL = os.environ.get("LLAMA_URL", "http://127.0.0.1:8080")
 HISTORY_FILE = Path.home() / ".start_llama_history"
 SESSION_DIR = Path.home() / ".start_llama" / "sessions"
@@ -229,7 +229,7 @@ def start_server(args, key: str, gguf: str | None = None) -> subprocess.Popen:
     if not (Path(binary).is_file() and os.access(binary, os.X_OK)):
         binary = shutil.which("llama-server") or ""
     if not binary:
-        raise ServerError("llama-server not found in ~/llama.cpp/build/bin or PATH.")
+        raise ServerError("llama-server not found in /opt/llama.cpp/bin or PATH.")
 
     if shutil.which("powerprofilesctl"):
         subprocess.run(["powerprofilesctl", "set", "performance"],
@@ -1161,7 +1161,7 @@ def parse_args(argv=None):
                     help="model to use without asking: 1/gpt (gpt-oss-120b) or 2/qwen (qwen3-coder-next). "
                          "Without it you are asked; non-interactive runs use gpt")
     ap.add_argument("-m", "--model", help="GGUF path for the chosen model (default: first *.gguf in "
-                                          "~/models/gpt-oss-120b or ~/models/qwen3-coder-next)")
+                                          "/srv/models/gpt-oss-120b or /srv/models/qwen3-coder-next)")
     ap.add_argument("--server-bin", default=DEFAULT_SERVER, help="llama-server binary")
     ap.add_argument("--server-arg", action="append", default=[], metavar="ARG",
                     help="extra argument for llama-server (repeatable, e.g. --server-arg=-c --server-arg=65536)")

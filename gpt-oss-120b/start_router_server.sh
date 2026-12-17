@@ -9,7 +9,7 @@ fi
 # Start llama-server in Router Mode
 # Change --models-max 1 to --models-max 2 to keep both models loaded simultaneously in 128 GB RAM
 llama-server \
-  --models-preset "$HOME/models/presets.ini" \
+  --models-preset "/srv/models/presets.ini" \
   --models-max 1 \
   --host 127.0.0.1 \
   --port 12000 \

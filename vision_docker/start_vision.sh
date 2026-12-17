@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Builds and starts the vision stack (vision-gateway + vision-ollama). The first start pulls the
-# vision model (VISION_MODEL, default qwen2.5vl:3b, about 3.2 GB) into the shared ~/models/ollama.
+# vision model (VISION_MODEL, default qwen2.5vl:3b, about 3.2 GB) into the shared /srv/models/ollama.
 #   ./start_vision.sh            start and wait until the model is pulled
 #   VISION_MODEL=gemma3:4b ./start_vision.sh   another Ollama vision model
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
-# The shared model folder ~/models (as ../gpt-oss-120b, ../ai-cpu-stack). Created here so it belongs to you,
+# The shared model folder /srv/models (as ../gpt-oss-120b, ../ai-cpu-stack). Created here so it belongs to you,
 # not to root (Docker would create it as root). Set MODELS_DIR for another folder.
-MODELS_DIR=${MODELS_DIR:-$HOME/models}
+MODELS_DIR=${MODELS_DIR:-/srv/models}
 mkdir -p "$MODELS_DIR/ollama"
 export MODELS_DIR
 url=${VISION_URL:-http://localhost:10010}

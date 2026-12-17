@@ -13,7 +13,7 @@ The photo is processed in memory and not kept.
 
 ## Models
 
-| File (in `~/models/egoblur`)    | Source                          | Detects        |
+| File (in `/srv/models/egoblur`)    | Source                          | Detects        |
 |---------------------------------|---------------------------------|----------------|
 | `ego_blur_face.onnx`            | EgoBlur `ego_blur_face.jit` (Gen1; or `_gen2`) | Faces          |
 | `ego_blur_lp.onnx`              | EgoBlur `ego_blur_lp.jit` (Gen1; or `_gen2`)   | License plates |
@@ -33,7 +33,7 @@ was not tried):
 
 ```bash
 docker run --rm --user $(id -u):$(id -g) -e HOME=/tmp -v $PWD:/jit:ro -v $PWD/anonymizer/scripts:/scripts:ro \
-  -v ~/models/egoblur:/out python:3.11-slim sh -c 'pip install -q --user torch==2.4.1 torchvision==0.19.1 \
+  -v /srv/models/egoblur:/out python:3.11-slim sh -c 'pip install -q --user torch==2.4.1 torchvision==0.19.1 \
   --index-url https://download.pytorch.org/whl/cpu && pip install -q --user "onnx<1.17" "numpy<2" && \
   python /scripts/export_to_onnx.py --face-jit /jit/ego_blur_face.jit --lp-jit /jit/ego_blur_lp.jit --out-dir /out'
 ```
@@ -51,10 +51,10 @@ The models come from Meta under its own licence and are **not** in the repositor
    cd anonymizer/scripts
    pip install torch onnx
    python export_to_onnx.py --face-jit /path/ego_blur_face_gen2.jit \
-                            --lp-jit /path/ego_blur_lp_gen2.jit --out-dir ~/models/egoblur
+                            --lp-jit /path/ego_blur_lp_gen2.jit --out-dir /srv/models/egoblur
    ```
 
-The shared model folder (as `../gpt-oss-120b`) is mounted read-only (`~/models/egoblur:/app/models:ro`; `MODELS_DIR` for another root); new models need only a restart. With one
+The shared model folder (as `../gpt-oss-120b`) is mounted read-only (`/srv/models/egoblur:/app/models:ro`; `MODELS_DIR` for another root); new models need only a restart. With one
 model the service runs that detector alone; with none it cannot start (`start_anonymizer.sh` checks first).
 
 ## Running the stack

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Copies the models the AI stacks downloaded before 2026-12-15 (Docker volumes and ./models folders) into the
-# shared host model folder ~/models (as ../gpt-oss-120b), so nothing is downloaded again:
-#   Ollama stores  -> ~/models/ollama          (one store; blobs are content-addressed, so the stores merge)
-#   PaddleOCR      -> ~/models/paddleocr
-#   Hugging Face   -> ~/models/huggingface/hub
+# shared host model folder /srv/models (as ../gpt-oss-120b), so nothing is downloaded again:
+#   Ollama stores  -> /srv/models/ollama          (one store; blobs are content-addressed, so the stores merge)
+#   PaddleOCR      -> /srv/models/paddleocr
+#   Hugging Face   -> /srv/models/huggingface/hub
 # It only copies (cp -n: a file already there is kept); the old volumes and folders are left for you to delete.
 # Unfinished downloads (*-partial*) are skipped. Safe to run again.
 #   ./migrate_models.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODELS_DIR=${MODELS_DIR:-$HOME/models}
+MODELS_DIR=${MODELS_DIR:-/srv/models}
 mkdir -p "$MODELS_DIR/ollama" "$MODELS_DIR/paddleocr" "$MODELS_DIR/huggingface/hub"
 
 # copy <docker -v source> <path inside it> <target folder>

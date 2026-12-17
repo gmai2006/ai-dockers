@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stop the local Qwen3-Coder server.
-#   ./stop_docker.sh          stop and remove the container (the model files in ~/models are never touched)
+#   ./stop_docker.sh          stop and remove the container (the model files in /srv/models are never touched)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

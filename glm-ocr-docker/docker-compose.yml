@@ -11,10 +11,10 @@ services:
       - OLLAMA_KEEP_ALIVE=-1
       - OLLAMA_FLASH_ATTENTION=1
       - OCR_MODEL=${OCR_MODEL:-glm-ocr}
-      # shared Ollama store (~/models/ollama, ../ai-cpu-stack README): never prune on start
+      # shared Ollama store (/srv/models/ollama, ../ai-cpu-stack README): never prune on start
       - OLLAMA_NOPRUNE=1
     volumes:
-      - ${MODELS_DIR:-${HOME}/models}/ollama:/root/.ollama/models
+      - ${MODELS_DIR:-/srv/models}/ollama:/root/.ollama/models
     entrypoint:
       - /bin/sh
       - -c

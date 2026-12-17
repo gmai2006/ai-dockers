@@ -8,8 +8,8 @@ services:
     ports:
       - "11000:8000"
     volumes:
-      # the shared model folder: Hugging Face downloads in ~/models/huggingface/hub (HF_HOME)
-      - ${MODELS_DIR:-${HOME}/models}/huggingface:/app/hf_cache
+      # the shared model folder: Hugging Face downloads in /srv/models/huggingface/hub (HF_HOME)
+      - ${MODELS_DIR:-/srv/models}/huggingface:/app/hf_cache
     environment:
       - HF_HOME=/app/hf_cache
     restart: unless-stopped

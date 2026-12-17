@@ -8,18 +8,18 @@ if command -v powerprofilesctl >/dev/null 2>&1; then
 fi
 
 # Locate llama-cli binary
-LLAMA_CLI="${LLAMA_CLI:-$HOME/llama.cpp/build/bin/llama-cli}"
+LLAMA_CLI="${LLAMA_CLI:-/opt/llama.cpp/bin/llama-cli}"
 if ! command -v "$LLAMA_CLI" >/dev/null 2>&1 && [ ! -x "$LLAMA_CLI" ]; then
   LLAMA_CLI="$(command -v llama-cli || true)"
 fi
 
 if [ -z "$LLAMA_CLI" ] || [ ! -x "$LLAMA_CLI" ]; then
-  echo "Error: llama-cli binary not found in ~/llama.cpp/build/bin or PATH." >&2
+  echo "Error: llama-cli binary not found in /opt/llama.cpp/bin or PATH." >&2
   exit 1
 fi
 
 # Locate Qwen3-Coder-Next GGUF model (first shard if multi-part)
-MODEL_DIR="$HOME/models/qwen3-coder-next"
+MODEL_DIR="/srv/models/qwen3-coder-next"
 MODEL_PATH=$(ls "$MODEL_DIR"/*.gguf 2>/dev/null | sort | head -n 1 || true)
 
 if [ -z "$MODEL_PATH" ] || [ ! -f "$MODEL_PATH" ]; then

@@ -9,7 +9,7 @@ variables, unmapped functions, dynamic SQL and partitioning.
 
 The model is a mixture-of-experts. It has 80B parameters, but only about 3B are active per token. That is
 why it runs at usable speed on a CPU with enough RAM. The weights are **not downloaded**: they are read from
-`~/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M/` (4 split files, ~48 GB), which is mounted read-only at `/models`.
+`/srv/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M/` (4 split files, ~48 GB), which is mounted read-only at `/models`.
 
 | File | Purpose |
 |------|---------|
@@ -44,7 +44,7 @@ converter (see *Calling it from ds9backend* below), not in a second service.
 | | CPU (default) | GPU overlay |
 |---|---|---|
 | RAM | about 48 GB for the Q4_K_M weights plus the KV cache (small: only 12 of the 48 layers use full attention). Keep at least 56 GB free | same |
-| Disk | the GGUF files in `~/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M/` (~48 GB) | same |
+| Disk | the GGUF files in `/srv/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M/` (~48 GB) | same |
 | Other | Docker with Compose v2 | NVIDIA driver plus the **NVIDIA Container Toolkit** (`docker info` must list an `nvidia` runtime) |
 
 This machine is aarch64 (10 Cortex-X925 + 10 Cortex-A725 cores, 120 GB unified memory, RTX Spark GPU). Docker has
@@ -79,7 +79,7 @@ You can also open <http://localhost:8095/> for the chat UI.
 | Variable | Default | Notes |
 |----------|---------|-------|
 | `QWEN_BIND` / `QWEN_PORT` | `127.0.0.1` / `8095` | Ports 8080 and 8090 are already used on this host. The API has no authentication, so keep it on `127.0.0.1` |
-| `MODEL_DIR` / `MODEL_FILE` | `~/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M` / `…-00001-of-00004.gguf` | Host directory mounted at `/models`, and the first file of the split model |
+| `MODEL_DIR` / `MODEL_FILE` | `/srv/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M` / `…-00001-of-00004.gguf` | Host directory mounted at `/models`, and the first file of the split model |
 | `MODEL_ALIAS` | `qwen3-coder-next` | The `model` value that clients send |
 | `CTX_SIZE` | `131072` | The model supports 256k. The KV cache is `q8_0` |
 | `THREADS` | `10` | The 10 fast X925 cores. All 20 threads (adding the A725 cores) measured ~2.7x slower |

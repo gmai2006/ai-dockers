@@ -4,12 +4,12 @@ Complete configuration and helper scripts to compile `llama.cpp` for Blackwell (
 
 ## Included Files
 
-- **`setup_llamacpp.sh`**: Automated setup script that configures CUDA 13.4 paths (`/usr/local/cuda-13.4`), compiles `llama.cpp` with native CUDA `121a-real` kernels, creates an isolated Python virtual environment (`~/hf-venv`) to install the Hugging Face CLI (`hf`) under Ubuntu PEP 668 rules, downloads model weights into `~/models/`, installs `presets.ini` (with `$USER` resolved to your home path), and adds helper functions to `~/.bashrc`.
+- **`setup_llamacpp.sh`**: Automated setup script that configures CUDA 13.4 paths (`/usr/local/cuda-13.4`), compiles `llama.cpp` with native CUDA `121a-real` kernels, creates an isolated Python virtual environment (`~/hf-venv`) to install the Hugging Face CLI (`hf`) under Ubuntu PEP 668 rules, downloads model weights into `/srv/models/`, installs `presets.ini` (with `$USER` resolved to your home path), and adds helper functions to `~/.bashrc`.
 - **`presets.ini`**: `llama-server` Router Mode presets for `gpt-oss-120b` (MXFP4) and `Qwen3-Coder-Next` (Q4_K_M) with 128K context (`131072`) and `q8_0` KV cache quantization.
 - **`start_router_server.sh`**: Enables Ubuntu's `performance` power profile and starts `llama-server` in Router Mode on **`127.0.0.1:12000`** (`-b 2048`, `-ub 512`, `-t 10`, `--jinja`).
 - **`README.md`**: Setup and usage instructions.
 
-## Model Files (under `~/models/`)
+## Model Files (under `/srv/models/`)
 
 | Model ID | File | Approx. size |
 |---|---|---|
@@ -21,7 +21,7 @@ Complete configuration and helper scripts to compile `llama.cpp` for Blackwell (
 To (re)download a model manually:
 ```bash
 ~/hf-venv/bin/hf download ggml-org/gpt-oss-120b-GGUF \
-  --include "gpt-oss-120b-MXFP4.gguf" --local-dir ~/models/gpt-oss-120b
+  --include "gpt-oss-120b-MXFP4.gguf" --local-dir /srv/models/gpt-oss-120b
 ```
 
 ---
@@ -111,7 +111,7 @@ Configure the agent's OpenAI-compatible provider with:
 
 ## Troubleshooting
 
-- **"model not found" / server fails to load a model:** confirm the file exists (`ls -lh ~/models/gpt-oss-120b/`) and that `~/models/presets.ini` contains real paths (e.g. `/home/<you>/models/...`), not a literal `$USER`. Regenerate it with `sed "s|/home/\$USER|$HOME|g" presets.ini > ~/models/presets.ini`.
+- **"model not found" / server fails to load a model:** confirm the file exists (`ls -lh /srv/models/gpt-oss-120b/`) and that `/srv/models/presets.ini` contains real paths (e.g. `/home/<you>/models/...`), not a literal `$USER`. Regenerate it with `sed "s|/home/\$USER|$HOME|g" presets.ini > /srv/models/presets.ini`.
 - **`error: invalid argument: --server-base`:** you are running an older `llama-cli` from `/usr/bin` (apt package) instead of the one built by `setup_llamacpp.sh`. Run `source ~/.bashrc` (or open a new terminal) and check `type -a llama-cli` lists `~/llama.cpp/build/bin/llama-cli` first, or call it by full path.
 - **Port already in use:** change `--port` in `start_router_server.sh` and use the same port in the commands above.
 - **`code-architect` / `code-fast` aliases don't work:** the aliases installed by older versions of `setup_llamacpp.sh` use `--model-url`, which is wrong. Replace them with `alias code-architect='llama-cli --server-base http://127.0.0.1:12000'` (same for `code-fast`) and pick the model from the menu.

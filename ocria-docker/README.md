@@ -8,17 +8,17 @@ Unlike classic OCR engines (such as PaddleOCR), OCRia is a generative model that
 for plain text, Markdown, a table, or only certain fields. It returns text only: no bounding boxes and no
 confidence scores.
 
-- The model is downloaded from Hugging Face on the first start and cached in the shared `~/models/huggingface` (`HF_HOME`), so later starts are fast.
+- The model is downloaded from Hugging Face on the first start and cached in the shared `/srv/models/huggingface` (`HF_HOME`), so later starts are fast.
 - Uses the NVIDIA GPU in bfloat16 if PyTorch can see one, otherwise falls back to CPU in float32 (much slower).
   `GET /health` tells you which device is in use.
 
 ## Included Files
 - `Dockerfile`: builds a `python:3.11-slim` image with PyTorch, Transformers and FastAPI.
-- `docker-compose.yml`: service `ocria-nano`, port `11000:8000`, mounts `~/models/huggingface` and reserves all NVIDIA GPUs.
+- `docker-compose.yml`: service `ocria-nano`, port `11000:8000`, mounts `/srv/models/huggingface` and reserves all NVIDIA GPUs.
 - `app.py`: the FastAPI application. It loads the model once at startup.
 - `requirements.txt`: Python dependencies.
 - `start_ocria.sh`: builds the image and starts the container in detached mode.
-- `stop_ocria.sh`: stops and removes the container (the model cache in `~/models/huggingface` is kept).
+- `stop_ocria.sh`: stops and removes the container (the model cache in `/srv/models/huggingface` is kept).
 
 ## Requirements
 - Docker with Docker Compose V2 (`docker compose`).
@@ -96,5 +96,5 @@ print(r.json()["text"])
 - Requests run one at a time on the model, and output is capped at 2048 new tokens. Very dense pages may be cut off.
 - PDFs are not accepted directly; convert pages to images first (e.g. `pdftoppm -png doc.pdf page`).
 - The model is loaded with `trust_remote_code=True`, which runs Python code from the model's Hugging Face repository.
-- `~/models/huggingface/hub` holds the downloaded model (and other stacks' Hugging Face models): delete only its `models--...` folder to force a fresh download.
+- `/srv/models/huggingface/hub` holds the downloaded model (and other stacks' Hugging Face models): delete only its `models--...` folder to force a fresh download.
 - To change the host port, edit `11000:8000` in `docker-compose.yml`.

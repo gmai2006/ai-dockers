@@ -29,7 +29,7 @@ services:
       LLAMA_ARG_TOP_P: ${TOP_P:-0.95}
     volumes:
       # Local GGUF files (~48 GB for Q4_K_M), read-only.
-      - ${MODEL_DIR:-${HOME}/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M}:/models:ro
+      - ${MODEL_DIR:-/srv/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M}:/models:ro
     # The weights are memory-mapped (~48 GB); leave head-room for the KV cache.
     mem_limit: ${MEM_LIMIT:-64g}
     restart: unless-stopped

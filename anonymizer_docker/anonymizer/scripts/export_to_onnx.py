@@ -35,7 +35,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Export EgoBlur .jit to .onnx")
     parser.add_argument("--face-jit", required=True, help="Path to ego_blur_face_gen2.jit")
     parser.add_argument("--lp-jit", required=True, help="Path to ego_blur_lp_gen2.jit")
-    parser.add_argument("--out-dir", default=os.path.expanduser("~/models/egoblur"), help="Output directory for .onnx files")
+    parser.add_argument("--out-dir", default=os.path.expanduser("/srv/models/egoblur"), help="Output directory for .onnx files")
     args = parser.parse_args()
 
     export_jit_to_onnx(args.face_jit, f"{args.out_dir}/ego_blur_face.onnx")

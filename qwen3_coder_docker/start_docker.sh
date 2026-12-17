@@ -21,7 +21,7 @@ done
 
 [[ -f .env ]] || { cp .env.example .env; echo "Created .env from .env.example"; }
 set -a; source .env; set +a
-MODEL_DIR="${MODEL_DIR:-$HOME/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M}"
+MODEL_DIR="${MODEL_DIR:-/srv/models/qwen3-coder-next/Qwen3-Coder-Next-Q4_K_M}"
 MODEL_FILE="${MODEL_FILE:-Qwen3-Coder-Next-Q4_K_M-00001-of-00004.gguf}"
 [[ -f "$MODEL_DIR/$MODEL_FILE" ]] || { echo "ERROR: model not found: $MODEL_DIR/$MODEL_FILE" >&2; exit 1; }
 PORT="${QWEN_PORT:-8095}"

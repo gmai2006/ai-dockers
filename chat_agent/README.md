@@ -18,7 +18,7 @@ Nothing leaves the machine.
 ./start_client.sh              # test console at http://localhost:3100
 ./stop_client.sh ; ./stop_chat_agent.sh
 ```
-First start downloads the models (several GB) into the shared host folder `~/models` (`ollama/`, `huggingface/hub/`; see `../ai-cpu-stack/README.md`). GPU needs the NVIDIA Container Toolkit on the host.
+First start downloads the models (several GB) into the shared host folder `/srv/models` (`ollama/`, `huggingface/hub/`; see `../ai-cpu-stack/README.md`). GPU needs the NVIDIA Container Toolkit on the host.
 
 API: `http://localhost:10100` (Swagger at `/docs`); other containers on `loveland-shared`: `http://chat-agent:8080`.
 

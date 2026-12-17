@@ -9,8 +9,8 @@ It uses only the Python standard library; there is nothing to install.
 | Item | Default location | Override |
 |---|---|---|
 | Python | 3.10 or newer | — |
-| `llama-server` | `~/llama.cpp/build/bin/llama-server`, then `PATH` | `--server-bin PATH` or `LLAMA_SERVER` env var |
-| Model (GGUF) | first `*.gguf` in `~/models/gpt-oss-120b/` | `-m PATH` or `LLAMA_MODEL_DIR` env var |
+| `llama-server` | `/opt/llama.cpp/bin/llama-server`, then `PATH` | `--server-bin PATH` or `LLAMA_SERVER` env var |
+| Model (GGUF) | first `*.gguf` in `/srv/models/gpt-oss-120b/` | `-m PATH` or `LLAMA_MODEL_DIR` env var |
 | Server URL | `http://127.0.0.1:8080` | `--url URL` or `LLAMA_URL` env var |
 
 The model needs about 65 GB of memory. Close any other session that has it loaded (for example `start_gpt_cli.sh` / `llama-cli`) before starting a new server.
@@ -238,7 +238,7 @@ Set `NO_COLOR=1` to turn off colors, and `START_LLAMA_MODE` to change the defaul
 |---|---|
 | `llama-server exited during startup` | Read the last lines printed (also in `~/.start_llama/llama-server.log`). Usually out of memory: close other model sessions or reduce context with `--server-arg=-c --server-arg=32768`. |
 | `did not become healthy within 900s` | Model loading is slow on first read from disk; raise `--startup-timeout`. |
-| `no .gguf model in ~/models/gpt-oss-120b` | Download the model, or pass `-m /path/to/model.gguf`. |
+| `no .gguf model in /srv/models/gpt-oss-120b` | Download the model, or pass `-m /path/to/model.gguf`. |
 | `request failed: Connection refused` | The server stopped; restart the script. |
 | Tool calls show up as plain text | The server must run with `--jinja` (the default here); update llama.cpp if the gpt-oss template is not recognized. |
 | Port 8080 already used by another program | Use `--url http://127.0.0.1:8090`. |

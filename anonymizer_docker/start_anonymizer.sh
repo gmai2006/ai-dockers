@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Builds and starts the anonymizer (anonymizer-api). Needs the two EgoBlur ONNX models in
-# ~/models/egoblur (see README.md, "Models"); without them the service cannot start.
+# /srv/models/egoblur (see README.md, "Models"); without them the service cannot start.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 url=${ANONYMIZER_URL:-http://localhost:10020}
-MODELS_DIR=${MODELS_DIR:-$HOME/models}
+MODELS_DIR=${MODELS_DIR:-/srv/models}
 export MODELS_DIR
 egoblur="$MODELS_DIR/egoblur"
 mkdir -p "$egoblur"

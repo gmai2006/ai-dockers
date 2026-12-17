@@ -4,7 +4,7 @@
 #   ./stop_docker.sh      # stop (frees about 16 GB of memory; the model stays in ./models)
 #
 # narration-ollama: Ollama serving mistral-small3.2:24b (Q4, 15.2 GB). The model files live in the shared host folder
-#   ~/models/ollama (a bind mount, one Ollama store for every stack, see ../ai-cpu-stack README), so they stay when the
+#   /srv/models/ollama (a bind mount, one Ollama store for every stack, see ../ai-cpu-stack README), so they stay when the
 #   container is removed.
 # narration-api: a small FastAPI service in front of it (POST /narrate, /review, /rewrite). The applications call it with the
 #   whole test case; each application's README_narration_generation.md says how.
@@ -23,7 +23,7 @@ services:
       OLLAMA_HOST: "0.0.0.0:11434"
       OLLAMA_NOPRUNE: "1"                # shared store: never prune on start
     volumes:
-      - ${MODELS_DIR:-${HOME}/models}/ollama:/root/.ollama/models   # the shared model folder
+      - ${MODELS_DIR:-/srv/models}/ollama:/root/.ollama/models   # the shared model folder
     ports:
       - "127.0.0.1:11436:11434"
     healthcheck:

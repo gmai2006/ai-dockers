@@ -2,7 +2,7 @@
 # Start the local narration model and its service (narration-ollama + narration-api), and wait until it is ready.
 #
 #   ./start_docker.sh               # build and start; pull the model the first time (15 GB); wait for /health ready
-#   ./start_docker.sh --no-pull     # never pull the model (fails if it is not in ~/models/ollama yet)
+#   ./start_docker.sh --no-pull     # never pull the model (fails if it is not in /srv/models/ollama yet)
 #   ./start_docker.sh --no-wait     # start and return without waiting for the model to be ready
 #   TEST_CASES=/path/to/app/test-cases ./start_docker.sh   # optional: lets POST /narrate {"case_id": ...} read that folder
 #
@@ -24,9 +24,9 @@ for arg in "$@"; do
 done
 command -v docker >/dev/null || { echo "docker is not installed or not on the PATH" >&2; exit 1; }
 
-# The shared model folder ~/models (as ../gpt-oss-120b, ../ai-cpu-stack). Created here so it belongs to you,
+# The shared model folder /srv/models (as ../gpt-oss-120b, ../ai-cpu-stack). Created here so it belongs to you,
 # not to root (Docker would create it as root). Set MODELS_DIR for another folder.
-MODELS_DIR=${MODELS_DIR:-$HOME/models}
+MODELS_DIR=${MODELS_DIR:-/srv/models}
 mkdir -p "$MODELS_DIR/ollama"
 export MODELS_DIR
 echo "==> starting the containers ($COMPOSE)"

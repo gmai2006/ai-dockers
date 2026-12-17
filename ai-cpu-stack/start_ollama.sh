@@ -4,9 +4,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-# The shared model folder (as ../gpt-oss-120b): Ollama models in ~/models/ollama, Whisper in
-# ~/models/huggingface/hub. Created here so it belongs to you, not to root (Docker would create it as root).
-MODELS_DIR=${MODELS_DIR:-$HOME/models}
+# The shared model folder (as ../gpt-oss-120b): Ollama models in /srv/models/ollama, Whisper in
+# /srv/models/huggingface/hub. Created here so it belongs to you, not to root (Docker would create it as root).
+MODELS_DIR=${MODELS_DIR:-/srv/models}
 mkdir -p "$MODELS_DIR/ollama" "$MODELS_DIR/huggingface/hub"
 export MODELS_DIR
 
