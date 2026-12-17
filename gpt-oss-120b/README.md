@@ -6,7 +6,7 @@ Complete configuration and helper scripts to compile `llama.cpp` for Blackwell (
 
 - **`setup_llamacpp.sh`**: Automated setup script that configures CUDA 13.4 paths (`/usr/local/cuda-13.4`), compiles `llama.cpp` with native CUDA `121a-real` kernels, creates an isolated Python virtual environment (`~/hf-venv`) to install the Hugging Face CLI (`hf`) under Ubuntu PEP 668 rules, downloads model weights into `/srv/models/`, installs `presets.ini` (with `$USER` resolved to your home path), and adds helper functions to `~/.bashrc`.
 - **`presets.ini`**: `llama-server` Router Mode presets for `gpt-oss-120b` (MXFP4) and `Qwen3-Coder-Next` (Q4_K_M) with 128K context (`131072`) and `q8_0` KV cache quantization.
-- **`start_router_server.sh`**: Enables Ubuntu's `performance` power profile and starts `llama-server` in Router Mode on **`127.0.0.1:12000`** (`-b 2048`, `-ub 512`, `-t 10`, `--jinja`).
+- **`start_router_server.sh`**: Enables Ubuntu's `performance` power profile and starts `llama-server` in Router Mode on **`127.0.0.1:12000`** (`-b 2048`, `-ub 512`, `-t 10`, `--jinja`). On this machine the same server already runs as the system service `llama-server.service` (see [The shared server](#2-the-shared-server-llama-serverservice)), so you only need this script for a one-off manual run with the service stopped.
 - **`README.md`**: Setup and usage instructions.
 
 ## Model Files (under `/srv/models/`)
@@ -40,13 +40,31 @@ Verify that your Blackwell GPU is detected:
 llama-cli --list-devices
 ```
 
-### 2. Start `llama-server` in Router Mode
-```bash
-./start_router_server.sh
-```
-The server listens on `http://127.0.0.1:12000` (port 8080 is intentionally avoided because other apps use it). Models are loaded on demand, so the first request to a model is slow while the weights load.
+### 2. The shared server (`llama-server.service`)
 
-> **Dual-Model Tip:** With 128 GB of unified memory you can keep both `gpt-oss-120b` (~63 GB) and `Qwen3-Coder-Next` (~46 GB) loaded at once. Edit `start_router_server.sh` and change `--models-max 1` to `--models-max 2`.
+You do **not** need to start anything. `llama-server` runs in Router Mode as a system service that starts at boot, before anyone logs in, and keeps running for every user:
+
+| | |
+|---|---|
+| Unit | `/etc/systemd/system/llama-server.service` (enabled, `WantedBy=multi-user.target`) |
+| Binary | `/opt/llama.cpp/bin/llama-server` |
+| Runs as | user `llama`, group `llm` (plus `video`, `render` for the GPU) |
+| Presets | `/srv/models/presets.ini` (models under `/srv/models`, group `llm`) |
+| Listens on | `http://127.0.0.1:12000`, `--models-max 1` |
+| State / cache | `/var/lib/llama-server`, `/var/cache/llama-server` |
+
+Port 8080 is intentionally avoided because other apps use it. Models are loaded on demand, so the first request to a model is slow while the weights load.
+
+Manage it with systemd (not `start_router_server.sh`, which fails with "address already in use" while the service is running):
+```bash
+systemctl status llama-server
+sudo systemctl restart llama-server     # e.g. after editing /srv/models/presets.ini
+journalctl -u llama-server -f           # logs
+```
+
+To run the server by hand instead (e.g. to try other flags), stop the service first: `sudo systemctl stop llama-server`, then `./start_router_server.sh`; `sudo systemctl start llama-server` when done.
+
+> **Dual-Model Tip:** With 128 GB of unified memory you can keep both `gpt-oss-120b` (~63 GB) and `Qwen3-Coder-Next` (~46 GB) loaded at once. Run `sudo systemctl edit --full llama-server`, change `--models-max 1` to `--models-max 2`, then `sudo systemctl restart llama-server`.
 
 Check that the server is up and see which models it knows:
 ```bash
@@ -57,7 +75,14 @@ curl -s http://127.0.0.1:12000/v1/models
 
 ## Talking to the Model from the CLI
 
-Start the server first (step 2), then use any of the following from another terminal.
+The server is already running (step 2). Use any of the following.
+
+### Other users (e.g. `caleb`)
+The service is shared: any local user can reach `http://127.0.0.1:12000` with `curl`, a coding agent or `llama-cli`; no setup and no `setup_llamacpp.sh` run is needed. The only per-user step is putting the shared `llama-cli` on `PATH`, since `/opt/llama.cpp/bin` is not on the default `PATH`:
+```bash
+echo 'export PATH="/opt/llama.cpp/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+```
+(or call `/opt/llama.cpp/bin/llama-cli` by full path). The `switch-model` function and `code-*` aliases below are only in the `~/.bashrc` of whoever ran `setup_llamacpp.sh`; copy them from that script if wanted. Reading or adding model files in `/srv/models` needs membership in group `llm`.
 
 ### Interactive chat with `llama-cli`
 ```bash
@@ -111,16 +136,16 @@ Configure the agent's OpenAI-compatible provider with:
 
 ## Troubleshooting
 
-- **"model not found" / server fails to load a model:** confirm the file exists (`ls -lh /srv/models/gpt-oss-120b/`) and that `/srv/models/presets.ini` contains real paths (e.g. `/home/<you>/models/...`), not a literal `$USER`. Regenerate it with `sed "s|/home/\$USER|$HOME|g" presets.ini > /srv/models/presets.ini`.
-- **`error: invalid argument: --server-base`:** you are running an older `llama-cli` from `/usr/bin` (apt package) instead of the one built by `setup_llamacpp.sh`. Run `source ~/.bashrc` (or open a new terminal) and check `type -a llama-cli` lists `~/llama.cpp/build/bin/llama-cli` first, or call it by full path.
-- **Port already in use:** change `--port` in `start_router_server.sh` and use the same port in the commands above.
+- **"model not found" / server fails to load a model:** confirm the file exists (`ls -lh /srv/models/gpt-oss-120b/`), that `/srv/models/presets.ini` has the absolute `/srv/models/...` paths, and that the file is readable by group `llm` (the service runs as user `llama`). Check `journalctl -u llama-server` for the error, and `sudo systemctl restart llama-server` after fixing the presets.
+- **`error: invalid argument: --server-base`:** you are running an older `llama-cli` from `/usr/bin` (apt package). Check `type -a llama-cli` lists `/opt/llama.cpp/bin/llama-cli` first (see [Other users](#other-users-eg-caleb)), or call it by full path.
+- **Port already in use / `start_router_server.sh` fails with "address already in use":** `llama-server.service` already holds port 12000. Use the running service, or `sudo systemctl stop llama-server` before starting the script.
 - **`code-architect` / `code-fast` aliases don't work:** the aliases installed by older versions of `setup_llamacpp.sh` use `--model-url`, which is wrong. Replace them with `alias code-architect='llama-cli --server-base http://127.0.0.1:12000'` (same for `code-fast`) and pick the model from the menu.
 
 ---
 
 ## Performance & Long-Context Notes
 
-- **AC Power & TDP:** Always plug in your charger and ensure `powerprofilesctl set performance` is active so the N1X sustains its full laptop TDP and LPDDR5X memory bandwidth.
+- **AC Power & TDP:** Always plug in your charger and ensure `powerprofilesctl set performance` is active so the N1X sustains its full laptop TDP and LPDDR5X memory bandwidth. `start_router_server.sh` sets this profile, but `llama-server.service` does not: check with `powerprofilesctl get`.
 - **KV Cache Quantization (`flash-attn = on`, `cache-type-k/v = q8_0`):** Configured in `presets.ini` to halve memory usage at 128K context without degrading code accuracy.
 - **Full GPU offload:** `n-gpu-layers = 99` in `presets.ini` places all layers on the GPU's unified memory.
 - **Flush Page Cache (if swapping large models):**
